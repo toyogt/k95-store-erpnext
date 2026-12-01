@@ -3,7 +3,7 @@ from frappe import _
 from frappe.utils import flt, now_datetime
 
 from k95_store.stock.lots import create_lot_batch, next_lot_id
-from k95_store.stock.utils import epsilon, is_active_location, make_stock_entry
+from k95_store.stock.utils import epsilon, is_active_location
 
 
 def post_opening(doc):
@@ -29,22 +29,22 @@ def post_opening(doc):
 			"supplier": None,
 		},
 	)
-	stock_entry = make_stock_entry(
-		"Material Receipt",
+	from k95_store.stock.posting import post_lines
+
+	post_lines(
+		doc,
 		[
 			{
 				"item_code": doc.item_code,
 				"qty": doc.quantity,
 				"batch_no": lot_id,
 				"t_warehouse": doc.location,
-				"basic_rate": doc.unit_cost,
+				"incoming_rate": doc.unit_cost,
+				"detail_name": doc.name,
 			}
 		],
-		remarks=f"Store Opening Stock {doc.name}",
-		extra={"is_opening": "Yes"},
 	)
-	doc.stock_entry = stock_entry.name
 	doc.status = "posted"
 	doc.posted_at = now_datetime()
 	doc.entered_by = frappe.session.user
-	return stock_entry
+	return doc

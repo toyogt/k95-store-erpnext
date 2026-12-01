@@ -4,7 +4,7 @@ from frappe.utils import flt, now_datetime
 
 from k95_store.constants import FROZEN_LOT_STATUSES
 from k95_store.stock.picker import get_reserved_qty, suggest_issue_allocations
-from k95_store.stock.utils import epsilon, is_issuable_warehouse, make_stock_entry, qty_zero
+from k95_store.stock.utils import epsilon, is_issuable_warehouse, qty_zero
 
 
 def post_issue(doc):
@@ -15,6 +15,9 @@ def post_issue(doc):
 	for row in doc.items:
 		qty = flt(row.issued_quantity)
 		if qty <= epsilon():
+			if flt(row.get("leftover_quantity")) > epsilon():
+				_consume_reservation(row)
+				continue
 			frappe.throw(_("Issued quantity must be greater than 0."))
 		status = frappe.db.get_value("Batch", row.lot_id, "custom_lot_status")
 		if status in FROZEN_LOT_STATUSES:
@@ -38,23 +41,60 @@ def post_issue(doc):
 			{
 				"item_code": row.item_code,
 				"qty": qty,
+				"uom": row.get("uom"),
 				"batch_no": row.lot_id,
 				"s_warehouse": row.location,
+				"detail_name": row.name,
 			}
 		)
-		if row.get("reservation"):
-			frappe.db.set_value("Store Stock Reservation", row.reservation, "status", "CONSUMED")
+		_consume_reservation(row)
 
-	stock_entry = make_stock_entry(
-		"Material Issue",
-		entries,
-		remarks=f"Store Issue {doc.name} {doc.issue_type or ''} {doc.reference_number or ''}",
-	)
-	doc.stock_entry = stock_entry.name
+	from k95_store.stock.lots import recompute_lot_status
+	from k95_store.stock.posting import post_lines
+
+	if entries:
+		post_lines(doc, entries)
+	elif not any(flt(row.get("leftover_quantity")) > epsilon() for row in doc.items):
+		frappe.throw(_("Nothing to post for {0}.").format(doc.name))
+	for row in doc.items:
+		if row.lot_id:
+			recompute_lot_status(row.lot_id)
 	doc.issued_at = now_datetime()
 	doc.issued_by = frappe.session.user
 	doc.status = "confirmed"
-	return stock_entry
+	return doc
+
+
+def _consume_reservation(row):
+	if not row.get("reservation"):
+		return
+	taken = flt(row.issued_quantity) + flt(row.get("leftover_quantity"))
+	if taken <= epsilon():
+		return
+	current = flt(frappe.db.get_value("Store Stock Reservation", row.reservation, "quantity"))
+	left = current - taken
+	if left <= epsilon():
+		frappe.db.set_value(
+			"Store Stock Reservation",
+			row.reservation,
+			{"status": "CONSUMED", "quantity": 0},
+		)
+	else:
+		frappe.db.set_value("Store Stock Reservation", row.reservation, "quantity", left)
+
+
+def restore_reservation(row):
+	if not row.get("reservation"):
+		return
+	taken = flt(row.issued_quantity) + flt(row.get("leftover_quantity"))
+	if taken <= epsilon():
+		return
+	current = flt(frappe.db.get_value("Store Stock Reservation", row.reservation, "quantity"))
+	frappe.db.set_value(
+		"Store Stock Reservation",
+		row.reservation,
+		{"status": "ACTIVE", "quantity": current + taken},
+	)
 
 
 def allocate_for_request(item_code, qty, warehouse=None):

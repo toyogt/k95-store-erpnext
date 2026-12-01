@@ -4,19 +4,65 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "section_source",
+  "grn",
+  "column_break_source",
+  "store",
+  "section_meta",
   "putaway_at",
+  "column_break_meta",
   "putaway_by",
+  "section_items",
+  "items",
+  "section_system",
   "status",
   "gate_entry",
-  "grn",
-  "stock_entry",
-  "items"
+  "stock_entry"
  ],
  "fields": [
+  {
+   "fieldname": "section_source",
+   "fieldtype": "Section Break",
+   "label": "Source"
+  },
+  {
+   "fieldname": "grn",
+   "fieldtype": "Link",
+   "label": "GRN",
+   "options": "Purchase Receipt",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "bold": 1,
+   "description": "Only GRNs with qty still in Receiving (not fully put away)."
+  },
+  {
+   "fieldname": "column_break_source",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "Default Store",
+   "options": "Warehouse",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Copied onto lines that have no store. Use a storage warehouse (e.g. Stores - KFPL)."
+  },
+  {
+   "fieldname": "section_meta",
+   "fieldtype": "Section Break",
+   "label": "Putaway",
+   "collapsible": 1
+  },
   {
    "fieldname": "putaway_at",
    "fieldtype": "Datetime",
    "label": "Putaway At"
+  },
+  {
+   "fieldname": "column_break_meta",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "putaway_by",
@@ -26,31 +72,9 @@
    "default": "__user"
   },
   {
-   "fieldname": "status",
-   "fieldtype": "Select",
-   "label": "Status",
-   "options": "draft\nposted",
-   "default": "draft"
-  },
-  {
-   "fieldname": "gate_entry",
-   "fieldtype": "Link",
-   "label": "Gate Entry",
-   "options": "Gate Entry",
-   "in_standard_filter": 1
-  },
-  {
-   "fieldname": "grn",
-   "fieldtype": "Link",
-   "label": "GRN",
-   "options": "Purchase Receipt",
-   "in_standard_filter": 1
-  },
-  {
-   "fieldname": "stock_entry",
-   "fieldtype": "Link",
-   "label": "Stock Entry",
-   "options": "Stock Entry"
+   "fieldname": "section_items",
+   "fieldtype": "Section Break",
+   "label": "Lots to place"
   },
   {
    "fieldname": "items",
@@ -58,11 +82,43 @@
    "label": "Items",
    "options": "Store Putaway Item",
    "reqd": 1
+  },
+  {
+   "fieldname": "section_system",
+   "fieldtype": "Section Break",
+   "label": "System",
+   "collapsible": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "draft\nposted",
+   "default": "draft",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "gate_entry",
+   "fieldtype": "Link",
+   "label": "Gate Entry",
+   "options": "Gate Entry",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-20 15:10:00.000000",
+ "modified": "2026-11-27 20:15:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Putaway",

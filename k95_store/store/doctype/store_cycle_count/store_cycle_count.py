@@ -22,9 +22,16 @@ class StoreCycleCount(Document):
 		self.status = "approved"
 		self.save()
 
-	def apply(self):
+	def final_approve(self):
+		frappe.only_for(("Store Manager", "System Manager", "Factory Head"))
 		if self.status != "approved":
-			self.approve()
+			frappe.throw(_("A manager approves the count before the final approval."))
+		self.status = "final_approved"
+		self.save()
+
+	def apply(self):
+		if self.status != "final_approved":
+			frappe.throw(_("Final approval is required before the count updates stock."))
 		apply_cycle_count(self)
 		self.save()
 
@@ -33,6 +40,13 @@ class StoreCycleCount(Document):
 def approve(name):
 	doc = frappe.get_doc("Store Cycle Count", name)
 	doc.approve()
+	return doc
+
+
+@frappe.whitelist()
+def final_approve(name):
+	doc = frappe.get_doc("Store Cycle Count", name)
+	doc.final_approve()
 	return doc
 
 

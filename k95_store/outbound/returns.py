@@ -3,7 +3,7 @@ from frappe import _
 from frappe.utils import flt, now_datetime
 
 from k95_store.constants import DEFAULT_AUTO_APPROVE_PERCENT, DEFAULT_AUTO_APPROVE_QTY
-from k95_store.stock.utils import epsilon, get_settings, is_issuable_warehouse, is_returnable_warehouse, make_stock_entry
+from k95_store.stock.utils import epsilon, get_settings, is_issuable_warehouse, is_returnable_warehouse
 
 
 def should_auto_approve(doc):
@@ -70,23 +70,48 @@ def post_stock_return(doc):
 				"qty": row.return_quantity,
 				"batch_no": row.lot_id,
 				"t_warehouse": doc.posting_location,
+				"detail_name": row.name,
 			}
 		)
 		if doc.issue and row.issue_line:
 			current = flt(frappe.db.get_value("Store Issue Item", row.issue_line, "returned_quantity"))
 			frappe.db.set_value("Store Issue Item", row.issue_line, "returned_quantity", current + flt(row.return_quantity))
 
-	stock_entry = make_stock_entry(
-		"Material Receipt",
-		entries,
-		remarks=f"Store Stock Return {doc.name}",
-	)
-	doc.stock_entry = stock_entry.name
+	from k95_store.stock.posting import post_lines
+
+	post_lines(doc, entries)
 	doc.status = "posted"
 	doc.posted_by = frappe.session.user
 	doc.posted_at = now_datetime()
 	_update_issue_return_status(doc)
-	return stock_entry
+	return doc
+
+
+def cancel_stock_return(doc):
+	if doc.status != "posted":
+		frappe.throw(_("Only a posted return can be cancelled."))
+	if doc.stock_entry:
+		frappe.throw(
+			_("Return {0} was posted through Stock Entry {1}. Cancel that Stock Entry.").format(
+				doc.name, doc.stock_entry
+			)
+		)
+	from k95_store.stock.posting import cancel_lines
+
+	if not cancel_lines(doc):
+		frappe.throw(_("No stock ledger rows were found for {0}.").format(doc.name))
+	for row in doc.items:
+		if doc.issue and row.issue_line:
+			current = flt(frappe.db.get_value("Store Issue Item", row.issue_line, "returned_quantity"))
+			frappe.db.set_value(
+				"Store Issue Item",
+				row.issue_line,
+				"returned_quantity",
+				max(0, current - flt(row.return_quantity)),
+			)
+	doc.status = "cancelled"
+	_update_issue_return_status(doc)
+	return doc
 
 
 def _update_issue_return_status(doc):

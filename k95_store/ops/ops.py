@@ -8,7 +8,6 @@ from k95_store.stock.utils import (
 	get_location_type,
 	get_receiving_warehouse,
 	is_active_location,
-	make_stock_entry,
 )
 
 
@@ -32,8 +31,10 @@ def post_transfer(doc):
 		frappe.throw(_("Only {0} on hand at {1}.").format(on_hand, doc.from_location))
 
 	item_code = doc.item_code or frappe.db.get_value("Batch", doc.lot_id, "item")
-	stock_entry = make_stock_entry(
-		"Material Transfer",
+	from k95_store.stock.posting import post_lines
+
+	post_lines(
+		doc,
 		[
 			{
 				"item_code": item_code,
@@ -41,15 +42,14 @@ def post_transfer(doc):
 				"batch_no": doc.lot_id,
 				"s_warehouse": doc.from_location,
 				"t_warehouse": doc.to_location,
+				"detail_name": doc.name,
 			}
 		],
-		remarks=f"Store Transfer {doc.name}",
 	)
-	doc.stock_entry = stock_entry.name
 	doc.status = "completed"
 	doc.transferred_by = frappe.session.user
 	doc.transferred_at = now_datetime()
-	return stock_entry
+	return doc
 
 
 def post_adjustment(doc):
@@ -111,7 +111,7 @@ def write_recon_log(**kwargs):
 
 
 def apply_cycle_count(doc):
-	if doc.status != "approved":
+	if doc.status not in ("approved", "final_approved"):
 		frappe.throw(_("Cycle count must be approved before adjustment."))
 	from erpnext.stock.doctype.batch.batch import get_batch_qty
 

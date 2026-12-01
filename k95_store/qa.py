@@ -13,6 +13,8 @@ def smoke():
 		"Store Stock Reservation",
 		"Store Issue",
 		"Store Issue Item",
+		"Store Issue Photo",
+		"Plant Leftover WIP Stock",
 		"Production Issue Request",
 		"Production Issue Request Item",
 		"Labelling Material Request",
@@ -36,10 +38,22 @@ def smoke():
 	]
 	missing = [name for name in doctypes if not frappe.db.exists("DocType", name)]
 	roles_missing = [role for role in ("Gate Security", "Store User", "Store Manager", "Store Auditor", "Production Requester", "Labelling Requester") if not frappe.db.exists("Role", role)]
-	item_fields = ["custom_store_item", "custom_mfg_date_required", "custom_allow_auto_generate", "custom_qc_required"]
+	item_fields = [
+		"custom_lot_required",
+		"custom_mfg_date_required",
+		"custom_allow_auto_generate",
+		"custom_qc_required",
+	]
 	wh_fields = ["custom_location_code", "custom_location_type", "custom_rack"]
 	batch_fields = ["custom_supplier_batch", "custom_lot_status", "custom_is_opening_lot", "custom_grn"]
-	pr_fields = ["custom_gate_entry", "custom_arrival_type", "custom_po_bypass", "custom_freight_option"]
+	pr_fields = [
+		"custom_gate_entry",
+		"custom_arrival_type",
+		"custom_freight_option",
+		"custom_invoice_section",
+		"custom_receiving_section",
+		"custom_receiving_images",
+	]
 	gate_fields = ["arrival_type"]
 	missing_fields = []
 	for dt, fields in (
@@ -48,6 +62,8 @@ def smoke():
 		("Batch", batch_fields),
 		("Purchase Receipt", pr_fields),
 		("Gate Entry", gate_fields),
+		("Store Issue", ["quality_status", "photos"]),
+		("Store Issue Item", ["leftover", "leftover_quantity"]),
 	):
 		meta = frappe.get_meta(dt)
 		for fieldname in fields:

@@ -141,3 +141,89 @@ def pass_qc(batch_no, notes=None):
 @frappe.whitelist()
 def fail_qc(batch_no, reason=None):
 	return fail_lot(batch_no, reason=reason)
+
+
+@frappe.whitelist()
+def open_from_scan(code):
+	code = (code or "").strip()
+	if not code:
+		frappe.throw(_("Scan a lot, location, or document."))
+
+	# Absolute /app URL from document QR on Picklist / Receipt
+	doc_from_url = _resolve_document_url(code)
+	if doc_from_url:
+		return doc_from_url
+
+	if frappe.db.exists("Batch", code):
+		return {"doctype": "Batch", "name": code}
+	if frappe.db.exists("Production Issue Request", code):
+		return {"doctype": "Production Issue Request", "name": code}
+	if frappe.db.exists("Store Issue", code):
+		return {"doctype": "Store Issue", "name": code}
+	if frappe.db.exists("Store Location", code):
+		return {"doctype": "Store Location", "name": code}
+	store_location = frappe.db.get_value(
+		"Store Location",
+		{"location_code": code, "disabled": 0},
+		"name",
+	) or frappe.db.get_value("Store Location", {"qr_code": code, "disabled": 0}, "name")
+	if store_location:
+		return {"doctype": "Store Location", "name": store_location}
+	warehouse = frappe.db.get_value("Warehouse", {"custom_location_code": code}, "name")
+	if not warehouse and frappe.db.exists("Warehouse", code):
+		warehouse = code
+	if warehouse:
+		return {"doctype": "Warehouse", "name": warehouse}
+	frappe.throw(_("No lot, location, or document matches {0}.").format(code))
+
+
+def _resolve_document_url(code):
+	"""Parse desk URLs like https://host/app/production-issue-request/PIR-…"""
+	from urllib.parse import urlparse
+
+	raw = code.strip()
+	path = raw
+	if "://" in raw or raw.startswith("/app/"):
+		parsed = urlparse(raw if "://" in raw else f"https://local{raw}")
+		path = parsed.path or ""
+	parts = [p for p in path.split("/") if p]
+	if len(parts) >= 3 and parts[0] == "app":
+		route, name = parts[1], parts[2]
+		route_map = {
+			"production-issue-request": "Production Issue Request",
+			"store-issue": "Store Issue",
+			"batch": "Batch",
+			"store-location": "Store Location",
+		}
+		doctype = route_map.get(route)
+		if doctype and frappe.db.exists(doctype, name):
+			return {"doctype": doctype, "name": name}
+	return None
+
+
+@frappe.whitelist()
+def validate_pick_scan(suggested_lot, scanned_code):
+	scanned = (scanned_code or "").strip()
+	suggested = (suggested_lot or "").strip()
+	if scanned != suggested:
+		frappe.throw(
+			_("Scanned lot {0} is not the suggested lot {1}. Change the pick with a reason before issuing.").format(
+				scanned, suggested
+			)
+		)
+	return {"ok": 1, "lot": suggested}
+
+
+@frappe.whitelist()
+def allow_near_expiry(batch_no, score, use_until):
+	frappe.only_for(("Quality Officer", "System Manager", "Store Manager"))
+	if not use_until:
+		frappe.throw(_("A use-until date is required."))
+	if frappe.utils.getdate(use_until) < frappe.utils.getdate():
+		frappe.throw(_("The use-until date must be today or later."))
+	frappe.db.set_value(
+		"Batch",
+		batch_no,
+		{"custom_quality_score": score, "custom_use_until_date": use_until},
+	)
+	return {"lot_id": batch_no, "use_until": use_until, "score": score}

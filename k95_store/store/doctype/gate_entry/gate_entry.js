@@ -15,16 +15,8 @@ if (!window.__k95_gate_entry_form) {
 
 	frappe.ui.form.on("Gate Entry", {
 		refresh(frm) {
-			frm.dashboard.clear_comment();
-			frm.dashboard.add_comment(
-				__(
-					"Arrival evidence only. This does not create stock. Linked GRN, putaway, QC, and debit notes show under Connections."
-				),
-				"blue",
-				true
-			);
+			frm.set_df_property("status", "read_only", 1);
 			_toggle_gate_requirements(frm);
-			_show_open_without_grn(frm);
 			frm.set_query("purchase_order", () => {
 				const filters = {
 					docstatus: 1,
@@ -39,7 +31,11 @@ if (!window.__k95_gate_entry_form) {
 				frm.add_custom_button(__("Print"), () => {
 					frappe.utils.print(frm.doctype, frm.doc.name, "Gate Entry");
 				});
-				if (frm.doc.docstatus < 2 && GRN_ROLES.some((role) => frappe.user.has_role(role))) {
+				if (
+					frm.doc.docstatus < 2 &&
+					frm.doc.status !== "CLOSED" &&
+					GRN_ROLES.some((role) => frappe.user.has_role(role))
+				) {
 					frm.add_custom_button(__("Create GRN"), () => _create_grn(frm));
 				}
 			}
@@ -48,6 +44,45 @@ if (!window.__k95_gate_entry_form) {
 				_bind_upload(frm, "invoice_photo", false);
 				_bind_upload(frm, "material_photo", true);
 			}
+		},
+		before_workflow_action(frm) {
+			if (frm.selected_workflow_action !== "Mark Closed") {
+				return;
+			}
+			frappe.dom.unfreeze();
+			return new Promise((resolve, reject) => {
+				let settled = false;
+				const dialog = new frappe.ui.Dialog({
+					title: __("Close this gate entry"),
+					fields: [
+						{
+							fieldname: "reason",
+							fieldtype: "Small Text",
+							label: __("Reason"),
+							reqd: 1,
+						},
+					],
+					primary_action_label: __("Close"),
+					primary_action(values) {
+						const reason = (values.reason || "").trim();
+						if (!reason) {
+							frappe.msgprint(__("Enter a reason before closing this gate entry."));
+							return;
+						}
+						frm.doc.close_reason = reason;
+						settled = true;
+						dialog.hide();
+						resolve();
+					},
+				});
+				dialog.show();
+				dialog.onhide = () => {
+					if (!settled) {
+						frm.selected_workflow_action = null;
+						reject();
+					}
+				};
+			});
 		},
 		arrival_type(frm) {
 			_toggle_gate_requirements(frm);
@@ -101,20 +136,6 @@ if (!window.__k95_gate_entry_form) {
 			});
 		},
 	});
-
-	function _show_open_without_grn(frm) {
-		frappe.call({
-			method: "k95_store.inbound.grn_bridge.open_gate_entries_without_grn",
-			callback(r) {
-				const names = r.message || [];
-				frm.dashboard.add_comment(
-					__("{0} gate entries are open and have no GRN.", [names.length]),
-					names.length ? "orange" : "green",
-					true
-				);
-			},
-		});
-	}
 
 	function _create_grn(frm) {
 		frappe.call({

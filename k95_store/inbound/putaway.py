@@ -10,7 +10,6 @@ from k95_store.stock.utils import (
 	get_location_type,
 	get_receiving_warehouse,
 	is_active_location,
-	make_stock_entry,
 )
 
 
@@ -18,7 +17,89 @@ def get_pending():
 	return pending_putaway_queue()
 
 
+def _enrich_lot_row(row):
+	"""Attach MFG/expiry from Batch (recorded on GRN; shown read-only on putaway)."""
+	lot = row.get("lot_id")
+	if not lot:
+		return row
+	dates = frappe.db.get_value(
+		"Batch",
+		lot,
+		["manufacturing_date", "expiry_date", "custom_supplier_batch"],
+		as_dict=True,
+	) or {}
+	row["manufacturing_date"] = dates.get("manufacturing_date") or row.get("manufacturing_date")
+	row["expiry_date"] = dates.get("expiry_date") or row.get("expiry_date")
+	row["supplier_batch"] = dates.get("custom_supplier_batch") or row.get("supplier_batch")
+	return row
+
+
+@frappe.whitelist()
+def lots_for_grn(grn):
+	"""Pending putaway lots for one submitted Purchase Receipt."""
+	if not grn:
+		return []
+	if not frappe.db.exists("Purchase Receipt", grn):
+		frappe.throw(_("Purchase Receipt {0} not found.").format(grn))
+	if frappe.db.get_value("Purchase Receipt", grn, "docstatus") != 1:
+		frappe.throw(_("GRN {0} must be submitted before putaway.").format(grn))
+	return [_enrich_lot_row(row) for row in pending_putaway_queue() if row.get("grn") == grn]
+
+
+def pending_grns():
+	"""Submitted GRNs that still have qty in Receiving waiting for putaway."""
+	by_grn = {}
+	for row in pending_putaway_queue():
+		grn = row.get("grn")
+		qty = flt(row.get("pending_putaway_qty"))
+		if not grn or qty <= epsilon():
+			continue
+		entry = by_grn.setdefault(grn, {"grn": grn, "pending_qty": 0, "lots": 0})
+		entry["pending_qty"] += qty
+		entry["lots"] += 1
+	return sorted(by_grn.values(), key=lambda r: r["grn"], reverse=True)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def grn_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Link search: only Purchase Receipts with unallocated putaway qty."""
+	txt = (txt or "").lower()
+	out = []
+	for row in pending_grns():
+		grn = row["grn"]
+		supplier = frappe.db.get_value("Purchase Receipt", grn, "supplier_name") or ""
+		if txt and txt not in grn.lower() and txt not in supplier.lower():
+			continue
+		out.append(
+			[
+				grn,
+				supplier,
+				_("{0} lot(s), {1} pending").format(row["lots"], flt(row["pending_qty"])),
+			]
+		)
+	return out[int(start) : int(start) + int(page_len)]
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def lot_query_for_grn(doctype, txt, searchfield, start, page_len, filters):
+	grn = (filters or {}).get("grn")
+	lots = lots_for_grn(grn) if grn else []
+	txt = (txt or "").lower()
+	out = []
+	for row in lots:
+		lot = row.get("lot_id") or ""
+		item = row.get("item_code") or ""
+		if txt and txt not in lot.lower() and txt not in item.lower():
+			continue
+		out.append([lot, item, row.get("item_name") or ""])
+	return out[start : start + page_len]
+
+
 def post_putaway(doc):
+	if not doc.get("grn"):
+		frappe.throw(_("Select the GRN (Purchase Receipt) for this putaway."))
 	receiving = get_receiving_warehouse()
 	totals = {}
 	entries = []
@@ -26,52 +107,100 @@ def post_putaway(doc):
 		qty = flt(row.quantity)
 		if qty <= epsilon():
 			frappe.throw(_("Putaway quantity must be greater than 0."))
+		if not row.location and doc.get("store"):
+			row.location = doc.store
+		if not row.location:
+			frappe.throw(_("Select the Store warehouse for {0}.").format(row.item_code or row.lot_id))
+		if not row.get("store_location"):
+			frappe.throw(
+				_("Select the Store Location (bin) for {0}.").format(row.item_code or row.lot_id)
+			)
+		store_loc = frappe.db.get_value(
+			"Store Location",
+			row.store_location,
+			["warehouse", "location_code", "location_type", "disabled"],
+			as_dict=True,
+		)
+		if not store_loc:
+			frappe.throw(_("Store Location {0} not found.").format(row.store_location))
+		if store_loc.disabled:
+			frappe.throw(_("Store Location {0} is disabled.").format(row.store_location))
+		if store_loc.warehouse and store_loc.warehouse != row.location:
+			frappe.throw(
+				_("Store Location {0} belongs to warehouse {1}, not {2}.").format(
+					row.store_location, store_loc.warehouse, row.location
+				)
+			)
+		row.location_code = store_loc.location_code
 		if not is_active_location(row.location):
-			frappe.throw(_("Location {0} is inactive.").format(row.location))
+			frappe.throw(_("Store {0} is inactive.").format(row.location))
 		if is_opening_lot(row.lot_id):
 			frappe.throw(_("Opening lot {0} is not on the GRN putaway queue.").format(row.lot_id))
+
+		lot_grn = frappe.db.get_value("Batch", row.lot_id, "custom_grn")
+		if lot_grn and lot_grn != doc.grn:
+			frappe.throw(
+				_("Lot {0} belongs to GRN {1}, not {2}.").format(row.lot_id, lot_grn, doc.grn)
+			)
 
 		status = frappe.db.get_value("Batch", row.lot_id, "custom_lot_status")
 		allowed = PUTAWAY_LOCATION_TYPES.get(status)
 		if not allowed:
 			frappe.throw(_("Lot {0} is {1} and cannot be put away.").format(row.lot_id, status))
-		location_type = get_location_type(row.location)
+		# Prefer Store Location type; fall back to warehouse type for special WH.
+		location_type = store_loc.location_type or get_location_type(row.location)
 		if location_type not in allowed:
 			frappe.throw(
-				_("Lot {0} is {1}. Put away only to {2} locations, not {3}.").format(
-					row.lot_id, status, ", ".join(allowed), location_type
-				)
+				_(
+					"Lot {0} is {1}. Put away only to a {2} location, not {3}."
+				).format(row.lot_id, status, ", ".join(allowed), row.store_location)
 			)
 
 		pending = get_pending_putaway(row.lot_id)
 		totals[row.lot_id] = totals.get(row.lot_id, 0) + qty
 		if totals[row.lot_id] - pending > epsilon():
 			frappe.throw(
-				_("Putaway qty {0} for lot {1} exceeds pending {2}.").format(
-					totals[row.lot_id], row.lot_id, pending
-				)
+				_(
+					"Putaway qty {0} for lot {1} exceeds pending {2} in Receiving. "
+					"Put the full qty into one store here; move to other places later with Store Transfer."
+				).format(totals[row.lot_id], row.lot_id, pending)
 			)
 		item_code = frappe.db.get_value("Batch", row.lot_id, "item")
 		row.item_code = item_code
-		row.location_code = frappe.db.get_value("Warehouse", row.location, "custom_location_code") or row.location
+		row.item_name = frappe.db.get_value("Item", item_code, "item_name")
+		row.location_code = (row.location_code or "").strip()
 		entries.append(
 			{
 				"item_code": item_code,
 				"qty": qty,
 				"batch_no": row.lot_id,
-				"s_warehouse": receiving,
 				"t_warehouse": row.location,
+				"detail_name": row.name,
 			}
 		)
 
 	if not entries:
 		frappe.throw(_("Add at least one putaway line."))
 
-	stock_entry = make_stock_entry(
-		"Material Transfer",
-		entries,
-		remarks=f"Store Putaway {doc.name}",
-		extra={"from_warehouse": receiving},
+	from k95_store.stock.posting import post_lines
+
+	post_lines(
+		doc,
+		[
+			{
+				"item_code": row["item_code"],
+				"qty": row["qty"],
+				"batch_no": row["batch_no"],
+				"s_warehouse": receiving,
+				"t_warehouse": row["t_warehouse"],
+				"detail_name": row.get("detail_name"),
+			}
+			for row in entries
+		],
 	)
-	doc.stock_entry = stock_entry.name
-	return stock_entry
+	from k95_store.stock.lots import recompute_lot_status
+
+	for row in doc.items:
+		if row.lot_id:
+			recompute_lot_status(row.lot_id)
+	return doc

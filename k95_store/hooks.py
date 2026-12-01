@@ -8,20 +8,26 @@ app_license = "mit"
 required_apps = ["erpnext"]
 
 app_include_js = [
-	"/assets/k95_store/js/gate_entry.js",
-	"/assets/k95_store/js/purchase_receipt.js",
-	"/assets/k95_store/js/item.js",
-	"/assets/k95_store/js/batch.js",
-	"/assets/k95_store/js/warehouse.js",
+	"/assets/k95_store/js/gate_entry.js?v=20261122b",
+	"/assets/k95_store/js/purchase_receipt.js?v=20261127b",
+	"/assets/k95_store/js/item.js?v=20261127a",
+	"/assets/k95_store/js/label_print.js?v=20261127d",
+	"/assets/k95_store/js/batch.js?v=20261127c",
+	"/assets/k95_store/js/warehouse.js?v=20261127a",
 ]
 
 after_install = "k95_store.setup.after_install"
 before_migrate = "k95_store.setup.before_migrate"
 after_migrate = "k95_store.setup.after_migrate"
 
+override_doctype_class = {
+	"Quality Inspection": "k95_store.inbound.qc.K95QualityInspection",
+}
+
 doc_events = {
 	"Quality Inspection": {
 		"validate": "k95_store.inbound.qc.link_quality_inspection",
+		"on_submit": "k95_store.inbound.qc.on_submit_quality_inspection",
 	},
 	"Purchase Receipt": {
 		"before_validate": "k95_store.inbound.grn.before_validate_purchase_receipt",
@@ -41,6 +47,14 @@ doc_events = {
 	},
 	"Batch": {
 		"validate": "k95_store.stock.lots.validate_batch",
+		"after_insert": "k95_store.stock.lots.after_save_batch",
+		"on_update": "k95_store.stock.lots.after_save_batch",
+	},
+	"Item": {
+		"validate": "k95_store.masters.item.validate_item",
+	},
+	"Warehouse": {
+		"validate": "k95_store.stock.locations.validate_warehouse",
 	},
 }
 
@@ -50,4 +64,14 @@ website_route_rules = [
 
 override_doctype_dashboards = {
 	"Purchase Receipt": ["k95_store.inbound.grn_bridge.get_purchase_receipt_dashboard"],
+}
+
+jinja = {
+	"methods": [
+		"k95_store.outbound.print_helpers.pick_rows_for_request",
+		"k95_store.outbound.print_helpers.issue_rows",
+		"k95_store.outbound.print_helpers.request_material_rows",
+		"k95_store.outbound.print_helpers.request_header",
+		"k95_store.outbound.print_helpers.issue_header",
+	],
 }

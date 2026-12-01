@@ -11,7 +11,20 @@ Inward: Gate Entry, Putaway, GRN Charge, Damage Report
 Outward: Reservation, Issue, Production Issue Request, Labelling Material Request  
 Control: Stock Return, Vendor Return, Transfer, Opening Stock, Cycle Count, Adjustment, Reconciliation Log
 
-GRN is native **Purchase Receipt**. Lot is native **Batch**. Location is native **Warehouse**.
+GRN is native **Purchase Receipt**. Lot is native **Batch**. Stock warehouse is native **Warehouse**. Physical bin is **Store Location** (QR).
+
+## Locked inbound process (team rule)
+
+1. **Lot at GRN** — one Purchase Receipt line = one lot (Batch) in Receiving. MFG/expiry when Item has Has Expiry Date.
+2. **Different identity** → separate GRN lines (separate lots).
+3. **Store Location** — bin master (WH / Floor / Section / Rack / Slab / Place + QR) under a Warehouse.
+4. **Putaway** — pick GRN → Warehouse → Store Location; full qty; MFG/Expiry editable (updates Batch). Stock enters that warehouse.
+5. **Split later** — Store Transfer between warehouses/locations.
+6. **QC** — Accept QI before GRN submit when required.
+7. **Opening stock** — Store Opening Stock.
+8. **Item setup** — Require Lot on GRN; Has Expiry Date for shelf-life; QC Required when needed.
+
+Flow: Gate Entry → GRN (+ QI) → Putaway (Warehouse + Store Location) → Transfer (optional).
 
 ## Deploy (this bench → dev site → main site)
 

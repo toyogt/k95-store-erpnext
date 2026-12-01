@@ -13,6 +13,11 @@
   "issued_at",
   "stock_entry",
   "notes",
+  "quality_status",
+  "quality_by",
+  "quality_at",
+  "quality_remarks",
+  "photos",
   "items"
  ],
  "fields": [
@@ -42,8 +47,8 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "confirmed\ncancelled",
-   "default": "confirmed"
+   "options": "draft\npending_quality\nquality_rejected\nquality_approved\nconfirmed\ncancelled",
+   "default": "draft"
   },
   {
    "fieldname": "return_status",
@@ -75,6 +80,40 @@
    "label": "Notes"
   },
   {
+   "fieldname": "quality_status",
+   "fieldtype": "Select",
+   "label": "Quality Status",
+   "options": "\npending\napproved\nrejected",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "quality_by",
+   "fieldtype": "Link",
+   "label": "Quality By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "quality_at",
+   "fieldtype": "Datetime",
+   "label": "Quality At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "quality_remarks",
+   "fieldtype": "Small Text",
+   "label": "Quality Remarks",
+   "read_only": 1
+  },
+  {
+   "fieldname": "photos",
+   "fieldtype": "Table",
+   "label": "Material Issued Photos",
+   "options": "Store Issue Photo",
+   "description": "Photos of the material issued for this pick. Up to 40."
+  },
+  {
    "fieldname": "items",
    "fieldtype": "Table",
    "label": "Items",
@@ -84,7 +123,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-11-26 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Issue",
@@ -134,6 +173,13 @@
    "read": 1,
    "report": 1,
    "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quality Officer",
+   "read": 1,
+   "write": 1,
+   "report": 1,
    "print": 1
   }
  ],

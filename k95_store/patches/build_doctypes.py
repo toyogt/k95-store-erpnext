@@ -299,8 +299,12 @@ def build():
 			"Production Issue Request Item",
 			[
 				field("item_code", "Item", "Link", options="Item", reqd=1, in_list_view=1),
-				field("recipe_quantity", "Recipe Qty", "Float"),
+				field("recipe_uom", "Recipe UOM", "Link", options="UOM", read_only=1),
+				field("recipe_quantity", "Recipe Qty", "Float", read_only=1),
+				field("uom", "Stock UOM", "Link", options="UOM", in_list_view=1),
 				field("requested_quantity", "Requested Qty", "Float", reqd=1, in_list_view=1),
+				field("display_quantity", "Display Qty", "Float", read_only=1, in_list_view=1),
+				field("display_uom", "Display UOM", "Link", options="UOM", read_only=1, in_list_view=1),
 				field("issue_quantity", "To Issue", "Float"),
 				field("issued_quantity", "Issued Qty", "Float", default="0", read_only=1),
 				field("lot_allocations", "Lot Allocations", "Small Text"),
@@ -314,7 +318,14 @@ def build():
 		doctype(
 			"Production Issue Request",
 			[
-				field("production_serial", "Production Serial", "Data", in_list_view=1),
+				field(
+					"production_serial",
+					"Production Serial",
+					"Data",
+					reqd=1,
+					in_list_view=1,
+					description="Type the batch serial yourself. Each serial can only be used once.",
+				),
 				field("status", "Status", "Select", options="draft\nopen\nsent_to_store\naccepted\npicking\npicking_done\npartially_issued\nissued\nclosed\ncancelled\ncorrected\ndeleted", default="draft", in_standard_filter=1),
 				field("quality_status", "Quality Status", "Select", options="NOT_ASSIGNED\nPENDING\nAPPROVED\nREJECTED_REPICK\nREJECTED_PRODUCTION", default="NOT_ASSIGNED"),
 				field("store_issue", "Store Issue", "Link", options="Store Issue", read_only=1),

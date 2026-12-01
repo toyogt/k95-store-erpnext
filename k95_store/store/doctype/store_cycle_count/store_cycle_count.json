@@ -22,7 +22,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "pending\ncounted\napproved\nadjusted",
+   "options": "pending\ncounted\napproved\nfinal_approved\nadjusted",
    "default": "pending"
   },
   {

@@ -39,7 +39,7 @@
    "reqd": 1
   },
   {
-   "default": "gemini-2.0-flash",
+   "default": "gemini-2.5-flash",
    "description": "Add one row per model. A lower priority number is tried first. If that model hits its limit, the next enabled row is used.",
    "fieldname": "model",
    "fieldtype": "Data",
@@ -76,7 +76,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-20 19:30:00.000000",
+ "modified": "2026-11-22 18:10:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "AI Model Key",

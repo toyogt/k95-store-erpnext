@@ -1,0 +1,220 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:location_code",
+ "creation": "2026-11-27 20:35:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "warehouse",
+  "disabled",
+  "column_break_top",
+  "location_type",
+  "section_identity",
+  "warehouse_code",
+  "floor",
+  "section",
+  "column_break_identity",
+  "rack",
+  "slab",
+  "place",
+  "section_meta",
+  "section_remarks",
+  "column_break_meta",
+  "capacity_limit",
+  "section_codes",
+  "location_code",
+  "column_break_codes",
+  "qr_code",
+  "qr_image"
+ ],
+ "fields": [
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "bold": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "column_break_top",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "storage",
+   "fieldname": "location_type",
+   "fieldtype": "Select",
+   "label": "Location Type",
+   "options": "storage\nrejected\nquarantine\ndispatch\nreceiving",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "section_identity",
+   "fieldtype": "Section Break",
+   "label": "Bin identity"
+  },
+  {
+   "description": "For example WH1",
+   "fieldname": "warehouse_code",
+   "fieldtype": "Data",
+   "label": "Warehouse Code",
+   "reqd": 1
+  },
+  {
+   "description": "For example F1",
+   "fieldname": "floor",
+   "fieldtype": "Data",
+   "label": "Floor"
+  },
+  {
+   "description": "For example S2",
+   "fieldname": "section",
+   "fieldtype": "Data",
+   "label": "Section"
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "For example R4",
+   "fieldname": "rack",
+   "fieldtype": "Data",
+   "label": "Rack",
+   "reqd": 1
+  },
+  {
+   "description": "For example SL1",
+   "fieldname": "slab",
+   "fieldtype": "Data",
+   "label": "Slab"
+  },
+  {
+   "description": "For example P1",
+   "fieldname": "place",
+   "fieldtype": "Data",
+   "label": "Place"
+  },
+  {
+   "fieldname": "section_meta",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "section_remarks",
+   "fieldtype": "Small Text",
+   "label": "Section Remarks",
+   "description": "Optional notes about this section"
+  },
+  {
+   "fieldname": "column_break_meta",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Optional. Stored, not enforced.",
+   "fieldname": "capacity_limit",
+   "fieldtype": "Float",
+   "label": "Capacity Limit"
+  },
+  {
+   "fieldname": "section_codes",
+   "fieldtype": "Section Break",
+   "label": "Codes"
+  },
+  {
+   "fieldname": "location_code",
+   "fieldtype": "Data",
+   "label": "Location Code",
+   "reqd": 1,
+   "unique": 1,
+   "bold": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Auto from WH-Floor-Section-Rack-Slab-Place. Used as the document name and QR payload."
+  },
+  {
+   "fieldname": "column_break_codes",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "qr_code",
+   "fieldtype": "Data",
+   "label": "QR Code",
+   "read_only": 1,
+   "description": "Scan payload = Location Code."
+  },
+  {
+   "fieldname": "qr_image",
+   "fieldtype": "Attach Image",
+   "label": "QR Image",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-27 20:35:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Store Location",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "print": 1
+  },
+  {
+   "role": "Store User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Store Auditor",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "quick_entry": 1,
+ "search_fields": "warehouse,warehouse_code,rack,location_code",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "location_code",
+ "track_changes": 1
+}

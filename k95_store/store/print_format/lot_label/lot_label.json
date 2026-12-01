@@ -1,0 +1,23 @@
+{
+ "creation": "2026-11-27 20:50:00.000000",
+ "css": "@page{size:4in 6in;margin:0}.print-format{padding:0!important;margin:0!important;background:#fff}.lot-card{box-sizing:border-box;width:4in;height:6in;padding:0.22in;font-family:Arial,Helvetica,sans-serif;color:#141414;background:#fff;display:flex;flex-direction:column}.lot-card .banner{background:#1a1a1a;color:#fff;padding:0.12in 0.14in;border-radius:0.04in;display:flex;justify-content:space-between;align-items:center}.lot-card .banner .title{font-size:11pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase}.lot-card .banner .badge{font-size:8pt;opacity:0.85;border:0.75pt solid rgba(255,255,255,0.45);padding:0.03in 0.08in;border-radius:0.03in}.lot-card .item-name{margin:0.16in 0 0.04in;font-size:15pt;font-weight:700;line-height:1.2}.lot-card .item-code{font-size:9pt;color:#555;margin-bottom:0.14in}.lot-card .body{display:flex;gap:0.16in;align-items:stretch;flex:1}.lot-card .qr-wrap{flex:0 0 1.7in;text-align:center}.lot-card .qr-frame{border:1.25pt solid #1a1a1a;padding:0.08in;background:#fff}.lot-card .qr-frame img{width:1.45in;height:1.45in;display:block;margin:0 auto}.lot-card .qr-caption{margin-top:0.06in;font-size:7.5pt;color:#666;letter-spacing:0.04em;text-transform:uppercase}.lot-card .meta{flex:1;display:flex;flex-direction:column;gap:0.08in}.lot-card .meta-row{border-bottom:0.75pt solid #e6e6e6;padding-bottom:0.07in}.lot-card .meta-row:last-child{border-bottom:0}.lot-card .k{font-size:7.5pt;color:#777;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.02in}.lot-card .v{font-size:11pt;font-weight:700;word-break:break-word}.lot-card .v.lot{font-size:12pt;color:#0b3d2e}.lot-card .foot{margin-top:auto;padding-top:0.12in;border-top:1.5pt solid #1a1a1a;display:flex;justify-content:space-between;align-items:flex-end}.lot-card .scan{font-size:8pt;color:#333;max-width:2.4in;word-break:break-all}.lot-card .scan b{display:block;font-size:7pt;color:#777;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:0.02in}.lot-card .size{font-size:7.5pt;color:#888}",
+ "default_print_language": "en",
+ "disabled": 0,
+ "doc_type": "Batch",
+ "docstatus": 0,
+ "doctype": "Print Format",
+ "font": "Default",
+ "html": "{% set item_name = frappe.db.get_value(\"Item\", doc.item, \"item_name\") or doc.item %}{% set lot_id = doc.batch_id or doc.name %}{% set qr_payload = doc.custom_qr_code or lot_id %}<div class=\"lot-card\"><div class=\"banner\"><div class=\"title\">Lot label</div><div class=\"badge\">4&quot; &times; 6&quot;</div></div><div class=\"item-name\">{{ item_name }}</div><div class=\"item-code\">{{ doc.item }}</div><div class=\"body\"><div class=\"qr-wrap\">{% if doc.custom_qr_image %}<div class=\"qr-frame\"><img src=\"{{ doc.custom_qr_image }}\" alt=\"Lot QR\"></div>{% endif %}<div class=\"qr-caption\">Scan lot</div></div><div class=\"meta\"><div class=\"meta-row\"><div class=\"k\">Lot ID</div><div class=\"v lot\">{{ lot_id }}</div></div>{% if doc.manufacturing_date %}<div class=\"meta-row\"><div class=\"k\">Manufacture</div><div class=\"v\">{{ frappe.format(doc.manufacturing_date, {\"fieldtype\":\"Date\"}) }}</div></div>{% endif %}{% if doc.expiry_date %}<div class=\"meta-row\"><div class=\"k\">Expiry</div><div class=\"v\">{{ frappe.format(doc.expiry_date, {\"fieldtype\":\"Date\"}) }}</div></div>{% endif %}{% if doc.custom_supplier_batch %}<div class=\"meta-row\"><div class=\"k\">Supplier batch</div><div class=\"v\">{{ doc.custom_supplier_batch }}</div></div>{% endif %}{% if doc.custom_lot_status %}<div class=\"meta-row\"><div class=\"k\">Status</div><div class=\"v\">{{ doc.custom_lot_status }}</div></div>{% endif %}</div></div><div class=\"foot\"><div class=\"scan\"><b>QR payload</b>{{ qr_payload }}</div><div class=\"size\">Store</div></div></div>",
+ "idx": 0,
+ "line_breaks": 0,
+ "modified": "2026-11-27 22:50:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Lot Label",
+ "owner": "Administrator",
+ "print_format_builder": 0,
+ "print_format_type": "Jinja",
+ "raw_printing": 0,
+ "show_section_headings": 0,
+ "standard": "Yes"
+}

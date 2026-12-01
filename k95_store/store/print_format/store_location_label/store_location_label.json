@@ -1,0 +1,23 @@
+{
+ "creation": "2026-11-27 20:50:00.000000",
+ "css": "@page{size:4in 6in;margin:0}.print-format{padding:0!important;margin:0!important;background:#fff}.loc-card{box-sizing:border-box;width:4in;height:6in;padding:0.22in;font-family:Arial,Helvetica,sans-serif;color:#141414;background:#fff;display:flex;flex-direction:column}.loc-card .banner{background:#0f3d4c;color:#fff;padding:0.12in 0.14in;border-radius:0.04in;display:flex;justify-content:space-between;align-items:center}.loc-card .banner .title{font-size:11pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase}.loc-card .banner .badge{font-size:8pt;opacity:0.9;border:0.75pt solid rgba(255,255,255,0.45);padding:0.03in 0.08in;border-radius:0.03in}.loc-card .store-name{margin:0.16in 0 0.04in;font-size:14pt;font-weight:700;line-height:1.2}.loc-card .loc-code{font-size:12pt;font-weight:700;color:#0f3d4c;margin-bottom:0.14in;letter-spacing:0.02em}.loc-card .body{display:flex;gap:0.16in;align-items:stretch;flex:1}.loc-card .qr-wrap{flex:0 0 1.7in;text-align:center}.loc-card .qr-frame{border:1.25pt solid #0f3d4c;padding:0.08in;background:#fff}.loc-card .qr-frame img{width:1.45in;height:1.45in;display:block;margin:0 auto}.loc-card .qr-caption{margin-top:0.06in;font-size:7.5pt;color:#666;letter-spacing:0.04em;text-transform:uppercase}.loc-card .meta{flex:1;display:flex;flex-direction:column;gap:0.08in}.loc-card .grid{display:grid;grid-template-columns:1fr 1fr;gap:0.08in}.loc-card .chip{border:0.75pt solid #d7e2e6;background:#f4f8f9;border-radius:0.04in;padding:0.08in}.loc-card .k{font-size:7pt;color:#5a6b72;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.02in}.loc-card .v{font-size:11pt;font-weight:700;word-break:break-word}.loc-card .foot{margin-top:auto;padding-top:0.12in;border-top:1.5pt solid #0f3d4c;display:flex;justify-content:space-between;align-items:flex-end}.loc-card .scan{font-size:8pt;color:#333;max-width:2.4in;word-break:break-all}.loc-card .scan b{display:block;font-size:7pt;color:#777;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:0.02in}.loc-card .size{font-size:7.5pt;color:#888}",
+ "default_print_language": "en",
+ "disabled": 0,
+ "doc_type": "Store Location",
+ "docstatus": 0,
+ "doctype": "Print Format",
+ "font": "Default",
+ "html": "{% set wh_name = frappe.db.get_value(\"Warehouse\", doc.warehouse, \"warehouse_name\") or doc.warehouse %}{% set qr_payload = doc.qr_code or doc.location_code %}<div class=\"loc-card\"><div class=\"banner\"><div class=\"title\">Location label</div><div class=\"badge\">4&quot; &times; 6&quot;</div></div><div class=\"store-name\">{{ wh_name }}</div><div class=\"loc-code\">{{ doc.location_code }}</div><div class=\"body\"><div class=\"qr-wrap\">{% if doc.qr_image %}<div class=\"qr-frame\"><img src=\"{{ doc.qr_image }}\" alt=\"Location QR\"></div>{% endif %}<div class=\"qr-caption\">Scan location</div></div><div class=\"meta\"><div class=\"grid\">{% if doc.warehouse_code %}<div class=\"chip\"><div class=\"k\">WH</div><div class=\"v\">{{ doc.warehouse_code }}</div></div>{% endif %}{% if doc.floor %}<div class=\"chip\"><div class=\"k\">Floor</div><div class=\"v\">{{ doc.floor }}</div></div>{% endif %}{% if doc.section %}<div class=\"chip\"><div class=\"k\">Section</div><div class=\"v\">{{ doc.section }}</div></div>{% endif %}{% if doc.rack %}<div class=\"chip\"><div class=\"k\">Rack</div><div class=\"v\">{{ doc.rack }}</div></div>{% endif %}{% if doc.slab %}<div class=\"chip\"><div class=\"k\">Slab</div><div class=\"v\">{{ doc.slab }}</div></div>{% endif %}{% if doc.place %}<div class=\"chip\"><div class=\"k\">Place</div><div class=\"v\">{{ doc.place }}</div></div>{% endif %}{% if doc.location_type %}<div class=\"chip\"><div class=\"k\">Type</div><div class=\"v\">{{ doc.location_type }}</div></div>{% endif %}</div></div></div><div class=\"foot\"><div class=\"scan\"><b>QR payload</b>{{ qr_payload }}</div><div class=\"size\">Store</div></div></div>",
+ "idx": 0,
+ "line_breaks": 0,
+ "modified": "2026-11-27 22:50:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Store Location Label",
+ "owner": "Administrator",
+ "print_format_builder": 0,
+ "print_format_type": "Jinja",
+ "raw_printing": 0,
+ "show_section_headings": 0,
+ "standard": "Yes"
+}

@@ -19,10 +19,15 @@ class GateEntry(Document):
 			self.arrived_at = now_datetime()
 		if not self.workflow_state:
 			self.workflow_state = "Draft"
+		_lock_status(self)
 		_normalize_arrival(self)
 		_fill_party(self)
 		_compress_photos(self)
 		validate_gate_entry(self)
+
+	def on_cancel(self):
+		if self.workflow_state != "Cancelled":
+			self.db_set("workflow_state", "Cancelled")
 
 	def on_trash(self):
 		if self.status == "CLOSED":
@@ -43,6 +48,45 @@ class GateEntry(Document):
 			return f"data:image/jpeg;base64,{encoded}"
 		except Exception:
 			return file_url
+
+
+def _lock_status(doc):
+	if doc.flags.get("allow_status_change"):
+		return
+	if doc.is_new():
+		doc.status = "OPEN"
+		doc.close_reason = None
+		return
+	current = frappe.db.get_value("Gate Entry", doc.name, ["status", "close_reason"], as_dict=True) or {}
+	if doc.workflow_state == "Closed":
+		reason = (doc.close_reason or current.get("close_reason") or "").strip()
+		if not reason:
+			frappe.throw(_("Enter a reason before closing this gate entry."))
+		doc.close_reason = reason
+		doc.status = "CLOSED"
+		return
+	doc.status = current.get("status") or "OPEN"
+	doc.close_reason = current.get("close_reason")
+
+
+@frappe.whitelist()
+def close_gate_entry(name, reason):
+	if "Store Manager" not in frappe.get_roles():
+		frappe.throw(_("Only a Store Manager can close a gate entry."), frappe.PermissionError)
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("Enter a reason before closing this gate entry."))
+	doc = frappe.get_doc("Gate Entry", name)
+	doc.check_permission("write")
+	if doc.docstatus != 1:
+		frappe.throw(_("Submit the gate entry before closing it."))
+	if doc.status == "CLOSED":
+		frappe.throw(_("This gate entry is already closed."))
+	doc.flags.allow_status_change = True
+	doc.status = "CLOSED"
+	doc.close_reason = reason
+	doc.save()
+	return {"name": doc.name, "status": doc.status}
 
 
 def validate_gate_entry(doc):
@@ -73,10 +117,15 @@ def _image_count(doc, fieldname):
 def _normalize_arrival(doc):
 	raw = (doc.arrival_type or "PO").strip()
 	key = raw.upper()
-	if key == "PO":
-		doc.arrival_type = "PO"
-	elif key == "INVOICE":
-		doc.arrival_type = "Invoice"
+	choices = {
+		"PO": "PO",
+		"INVOICE": "Invoice",
+		"LOCAL": "LOCAL",
+		"RETURN": "RETURN",
+		"COURIER": "COURIER",
+	}
+	if key in choices:
+		doc.arrival_type = choices[key]
 
 
 def _fill_submitter(doc):

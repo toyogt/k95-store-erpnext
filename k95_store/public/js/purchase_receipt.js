@@ -10,13 +10,16 @@ frappe.ui.form.on("Purchase Receipt", {
 	},
 	refresh(frm) {
 		frm.dashboard.clear_comment();
-		frm.dashboard.add_comment(
-			__(
-				"Accepted qty goes to Receiving and is not issuable until Store Putaway. Rejected qty becomes a rejected lot. Linked documents show under Connections."
-			),
-			"blue",
-			true
-		);
+		_compact_text(frm);
+		if (frm.doc.docstatus === 0) {
+			frm.dashboard.add_comment(
+				__(
+					"Lot at GRN: one line = one lot. After submit, put the full qty away via Store Putaway (pick this GRN). Split to other places later with Store Transfer."
+				),
+				"blue",
+				true
+			);
+		}
 		if (frm.doc.custom_value_flag) {
 			frm.dashboard.add_comment(
 				__(
@@ -28,20 +31,33 @@ frappe.ui.form.on("Purchase Receipt", {
 			);
 		}
 		frm.set_query("custom_gate_entry", () => ({
-			filters: { status: "OPEN" },
+			query: "k95_store.inbound.grn_bridge.gate_entry_link_query",
+			filters: { exclude_receipt: frm.doc.name || "" },
 		}));
 		_apply_arrival_rules(frm);
 		if (frm.doc.docstatus === 0) {
-			frm.add_custom_button(__("Get Items from Gate Entry"), () => _pull_gate_entry(frm), __("Store"));
+			const needsQc = (frm.doc.items || []).some(
+				(row) => row.custom_qc_required && !row.custom_is_reject_line
+			);
+			if (needsQc) {
+				frm.dashboard.add_comment(
+					__(
+						"A QC item needs an Accepted Quality Inspection. Use Store → Create Quality Inspection, then Accept and Submit the QI."
+					),
+					"orange",
+					true
+				);
+			}
+			frm.add_custom_button(__("Load Gate Entry Data"), () => _pull_gate_entry(frm), __("Store"));
 			frm.add_custom_button(__("Copy Invoice Images"), () => _copy_invoice_images(frm), __("Store"));
 			frm.add_custom_button(__("Read Invoice"), () => _read_invoice(frm), __("Store"));
+			if (!frm.is_new() && needsQc) {
+				frm.add_custom_button(__("Create Quality Inspection"), () => _create_quality_inspections(frm), __("Store"));
+			}
 			_bind_invoice_upload(frm);
 		}
 		if (!frm.is_new() && _has_qty_claim(frm)) {
 			frm.add_custom_button(__("Create Debit Note"), () => _create_debit_note(frm), __("Store"));
-		}
-		if (frappe.user.has_role("System Manager") || frappe.user.has_role("Store Manager")) {
-			frm.add_custom_button(__("AI Model Keys"), () => frappe.set_route("List", "AI Model Key"), __("Store"));
 		}
 	},
 	custom_gate_entry(frm) {
@@ -59,14 +75,17 @@ frappe.ui.form.on("Purchase Receipt", {
 			if (gate.po_number && !frm.doc.custom_typed_po_number) {
 				frm.set_value("custom_typed_po_number", gate.po_number);
 			}
-			if (gate.notes && !frm.doc.custom_grn_note) {
-				frm.set_value("custom_grn_note", gate.notes);
-			}
 			_apply_arrival_rules(frm);
 		});
 	},
 	custom_arrival_type(frm) {
 		_apply_arrival_rules(frm);
+	},
+	custom_po_bypass(frm) {
+		_apply_arrival_rules(frm);
+		if (frm.doc.custom_po_bypass && frm.doc.custom_arrival_type === "PO") {
+			frm.set_value("custom_arrival_type", "LOCAL");
+		}
 	},
 	custom_supplier_bill_is_final(frm) {
 		frm.set_value("custom_final_bill_pending", frm.doc.custom_supplier_bill_is_final ? 0 : 1);
@@ -85,8 +104,16 @@ frappe.ui.form.on("Purchase Receipt Item", {
 		if (!row.item_code) {
 			return;
 		}
+		_fill_supplier_rate(frm, cdt, cdn);
 		frappe.db
-			.get_value("Item", row.item_code, ["custom_qc_required", "custom_mfg_date_required", "custom_expiry_required"])
+			.get_value("Item", row.item_code, [
+				"custom_qc_required",
+				"custom_lot_required",
+				"has_batch_no",
+				"has_expiry_date",
+				"custom_mfg_date_required",
+				"custom_expiry_required",
+			])
 			.then((r) => {
 				if (!r.message) {
 					return;
@@ -98,50 +125,79 @@ frappe.ui.form.on("Purchase Receipt Item", {
 						indicator: "orange",
 					});
 				}
+				if (r.message.custom_lot_required || r.message.has_batch_no) {
+					frappe.show_alert({
+						message: __("Lot will be created for {0} on GRN submit (one line = one lot).", [
+							row.item_code,
+						]),
+						indicator: "blue",
+					});
+				}
+				if (r.message.has_expiry_date || r.message.custom_mfg_date_required || r.message.custom_expiry_required) {
+					frappe.show_alert({
+						message: __(
+							"Shelf life item {0}: enter manufacture date and expiry on this line.",
+							[row.item_code]
+						),
+						indicator: "orange",
+					});
+				}
 			});
 	},
 	qty(frm, cdt, cdn) {
-		_recalc_line(cdt, cdn);
+		_recalc_line(frm, cdt, cdn);
 	},
 	custom_damaged_qty(frm, cdt, cdn) {
-		_recalc_line(cdt, cdn);
+		_recalc_line(frm, cdt, cdn);
 	},
 	custom_ordered_qty(frm, cdt, cdn) {
-		_recalc_line(cdt, cdn);
+		_recalc_line(frm, cdt, cdn);
 	},
 	custom_gst_rate(frm, cdt, cdn) {
-		_recalc_line(cdt, cdn);
+		_recalc_line(frm, cdt, cdn);
 	},
 	rate(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		if (!flt(row.price_list_rate) && flt(row.rate)) {
 			frappe.model.set_value(cdt, cdn, "price_list_rate", row.rate);
 		}
-		_recalc_line(cdt, cdn);
+		_recalc_line(frm, cdt, cdn);
 	},
 	custom_discount_basis(frm, cdt, cdn) {
-		_sync_discount(cdt, cdn);
+		_sync_discount(frm, cdt, cdn);
 	},
 	discount_percentage(frm, cdt, cdn) {
-		_sync_discount(cdt, cdn);
+		_sync_discount(frm, cdt, cdn);
 	},
 	discount_amount(frm, cdt, cdn) {
-		_sync_discount(cdt, cdn);
+		_sync_discount(frm, cdt, cdn);
 	},
 });
 
+function _compact_text(frm) {
+	if (frm._k95_sections_collapsed) {
+		return;
+	}
+	const names = ["custom_gate_section", "custom_charges_section"];
+	const sections = (frm.layout.sections || []).filter((section) =>
+		names.includes(section.df.fieldname)
+	);
+	if (!sections.length) {
+		return;
+	}
+	sections.forEach((section) => section.collapse(true));
+	frm._k95_sections_collapsed = true;
+}
+
 function _apply_arrival_rules(frm) {
 	const local = frm.doc.custom_arrival_type === "LOCAL";
-	const bill_later = local && !frm.doc.custom_supplier_bill_is_final;
-	frm.toggle_reqd("custom_invoice_number", !bill_later);
-	frm.toggle_reqd("custom_invoice_date", !bill_later);
-	frm.set_df_property("custom_linked_pr_number", "reqd", local ? 1 : 0);
-	frm.set_df_property(
-		"custom_po_bypass",
-		"description",
-		__("Store Manager exception only. Local buy must use a Material Request / Local PR, not bypass.")
-	);
+	frm.toggle_reqd("custom_invoice_number", false);
+	frm.toggle_reqd("custom_invoice_date", false);
+	frm.toggle_reqd("supplier_name", local);
+	frm.toggle_display("custom_po_bypass_reason", cint(frm.doc.custom_po_bypass));
+	frm.toggle_reqd("custom_po_bypass_reason", cint(frm.doc.custom_po_bypass));
 }
+
 
 function _has_qty_claim(frm) {
 	return (frm.doc.items || []).some(
@@ -149,7 +205,30 @@ function _has_qty_claim(frm) {
 	);
 }
 
-function _recalc_line(cdt, cdn) {
+function _fill_supplier_rate(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	if (!row || !row.item_code || flt(row.rate) || !frm.doc.buying_price_list) {
+		return;
+	}
+	frappe.call({
+		method: "k95_store.inbound.grn.supplier_item_rate",
+		args: {
+			item_code: row.item_code,
+			supplier: frm.doc.supplier,
+			price_list: frm.doc.buying_price_list,
+			uom: row.uom,
+			posting_date: frm.doc.posting_date,
+		},
+		callback(r) {
+			if (r.message && !flt(locals[cdt][cdn].rate)) {
+				frappe.model.set_value(cdt, cdn, "price_list_rate", r.message);
+				frappe.model.set_value(cdt, cdn, "rate", r.message);
+			}
+		},
+	});
+}
+
+function _recalc_line(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
 	if (!row || row.custom_is_reject_line) {
 		return;
@@ -162,7 +241,9 @@ function _recalc_line(cdt, cdn) {
 	const base = flt(row.custom_po_qty) || billed;
 	_set_if_diff(cdt, cdn, "custom_fill_rate", base ? (accepted / base) * 100 : 0);
 	const net = flt(row.amount) || accepted * flt(row.rate);
-	_set_if_diff(cdt, cdn, "custom_gst_amount", (net * flt(row.custom_gst_rate)) / 100);
+	const gst = Math.round((net * flt(row.custom_gst_rate)) / 100);
+	_set_if_diff(cdt, cdn, "custom_gst_amount", gst);
+	_set_if_diff(cdt, cdn, "custom_line_total", Math.round(net) + gst);
 }
 
 function _set_if_diff(cdt, cdn, field, value) {
@@ -172,7 +253,7 @@ function _set_if_diff(cdt, cdn, field, value) {
 	}
 }
 
-function _sync_discount(cdt, cdn) {
+function _sync_discount(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
 	const base = flt(row.price_list_rate);
 	if (!base) {
@@ -183,6 +264,38 @@ function _sync_discount(cdt, cdn) {
 	} else {
 		_set_if_diff(cdt, cdn, "discount_amount", (base * flt(row.discount_percentage)) / 100);
 	}
+	_recalc_line(frm, cdt, cdn);
+}
+
+function _create_quality_inspections(frm) {
+	if (frm.is_new()) {
+		frappe.msgprint(__("Save the GRN first."));
+		return;
+	}
+	frappe.call({
+		method: "k95_store.inbound.qc.create_quality_inspections_for_grn",
+		args: { purchase_receipt: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Creating Quality Inspection"),
+		callback(r) {
+			if (!r.message) {
+				return;
+			}
+			frappe.show_alert({ message: r.message.message, indicator: "green" });
+			frm.reload_doc().then(() => {
+				const names = r.message.opened || [];
+				if (names.length === 1) {
+					frappe.set_route("Form", "Quality Inspection", names[0]);
+				} else if (names.length > 1) {
+					frappe.route_options = {
+						reference_type: "Purchase Receipt",
+						reference_name: frm.doc.name,
+					};
+					frappe.set_route("List", "Quality Inspection");
+				}
+			});
+		},
+	});
 }
 
 function _pull_gate_entry(frm) {
@@ -212,9 +325,6 @@ async function _apply_gate_payload(frm, data) {
 	}
 	if (data.po_number && !frm.doc.custom_typed_po_number) {
 		await frm.set_value("custom_typed_po_number", data.po_number);
-	}
-	if (data.notes && !frm.doc.custom_grn_note) {
-		await frm.set_value("custom_grn_note", data.notes);
 	}
 	_add_invoice_images(frm, data.images || [], "Gate Entry");
 	if (!(data.items || []).length) {
@@ -304,6 +414,7 @@ function _read_invoice(frm) {
 		args: {
 			gate_entry: frm.doc.custom_gate_entry,
 			file_urls: urls,
+			current_supplier: frm.doc.supplier,
 		},
 		freeze: true,
 		freeze_message: __("Reading the invoice"),
@@ -316,35 +427,105 @@ function _read_invoice(frm) {
 }
 
 async function _apply_reading(frm, data) {
+	// Fill fields only. Never submit or force-change a submitted document.
+	if (frm.doc.docstatus !== 0) {
+		frappe.msgprint({
+			title: __("Draft only"),
+			message: _("Invoice reading only fills a draft Purchase Receipt."),
+			indicator: "red",
+		});
+		return;
+	}
+
 	if (data.supplier && !frm.doc.supplier) {
 		await frm.set_value("supplier", data.supplier);
 	}
-	if (data.invoice_number) {
-		await frm.set_value("custom_invoice_number", data.invoice_number);
+	if (data.supplier_gstin && frm.fields_dict.supplier_gstin && !frm.doc.supplier_gstin) {
+		await frm.set_value("supplier_gstin", data.supplier_gstin);
 	}
-	if (data.invoice_date) {
+	if (data.invoice_number && !frm.doc.custom_invoice_number) {
+		await frm.set_value("custom_invoice_number", data.invoice_number);
+		if (!frm.doc.supplier_delivery_note) {
+			await frm.set_value("supplier_delivery_note", data.invoice_number);
+		}
+	}
+	if (data.invoice_date && !frm.doc.custom_invoice_date) {
 		await frm.set_value("custom_invoice_date", data.invoice_date);
 	}
-	if (data.invoice_total) {
+	if (data.invoice_total && !frm.doc.custom_bill_grand_total) {
 		await frm.set_value("custom_bill_grand_total", data.invoice_total);
 	}
-	if (data.po_number) {
+	if (data.po_number && !frm.doc.custom_typed_po_number) {
 		await frm.set_value("custom_typed_po_number", data.po_number);
 	}
-	for (const item of data.items || []) {
-		await _append_item(frm, item);
+
+	const had_items = (frm.doc.items || []).some((row) => row.item_code);
+	if (!had_items) {
+		for (const item of data.items || []) {
+			await _append_item(frm, item);
+		}
 	}
-	if ((data.unmatched || []).length) {
-		const line = __("Invoice lines not matched to an item: {0}", [data.unmatched.join(", ")]);
-		const note = [frm.doc.custom_grn_note, line].filter(Boolean).join("\n");
-		await frm.set_value("custom_grn_note", note);
-		frappe.msgprint({ title: __("Some lines were not matched"), message: line, indicator: "orange" });
-	} else if (!(data.items || []).length) {
-		frappe.msgprint(__("The invoice was read, but no item lines were found."));
+
+	frm.dirty();
+
+	if ((data.errors || []).length) {
+		_show_match_errors(frm, data, had_items);
+		return;
+	}
+	if (!(data.items || []).length) {
+		frappe.msgprint({
+			title: __("No item lines"),
+			message: _("The invoice was read, but no item lines were found. Retry after a clearer photo, or fill the lines by hand."),
+			indicator: "orange",
+			primary_action: {
+				label: __("Retry"),
+				action() {
+					_read_invoice(frm);
+				},
+			},
+		});
+		return;
+	}
+	if (had_items) {
+		frappe.show_alert({
+			message: _("Invoice header was filled. Existing item lines were left unchanged."),
+			indicator: "blue",
+		});
 	} else {
 		frappe.show_alert({ message: __("Invoice details were written onto this GRN."), indicator: "green" });
 	}
-	frm.dirty();
+}
+
+function _show_match_errors(frm, data, had_items) {
+	const lines = (data.errors || []).map((err) => frappe.utils.escape_html(err.message));
+	const filled = [];
+	if (data.supplier && !had_items) {
+		filled.push(__("Matched supplier was filled where the field was empty."));
+	}
+	if ((data.items || []).length && !had_items) {
+		filled.push(__("{0} matched item line(s) were filled.", [data.items.length]));
+	}
+	const message =
+		"<p>" +
+		__("The invoice was read. These lines did not match the master data.") +
+		"</p><ul><li>" +
+		lines.join("</li><li>") +
+		"</li></ul>" +
+		(filled.length ? "<p>" + filled.join(" ") + "</p>" : "") +
+		"<p>" +
+		__("Nothing was submitted. Fix the master, or fill the field by hand, then Retry.") +
+		"</p>";
+	frappe.msgprint({
+		title: __("Supplier or item did not match"),
+		message,
+		indicator: "red",
+		primary_action: {
+			label: __("Retry"),
+			action() {
+				_read_invoice(frm);
+			},
+		},
+	});
 }
 
 function _create_debit_note(frm) {

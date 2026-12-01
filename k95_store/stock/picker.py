@@ -1,6 +1,6 @@
 import frappe
 from frappe import _
-from frappe.utils import flt, getdate
+from frappe.utils import date_diff, flt, getdate, nowdate
 
 from k95_store.constants import FROZEN_LOT_STATUSES
 from k95_store.stock.lots import get_pending_putaway, is_opening_lot
@@ -53,15 +53,24 @@ def get_available_balances(item_code=None, batch_no=None, include_receiving=Fals
 		status = frappe.db.get_value("Batch", lot, "custom_lot_status")
 		if status in FROZEN_LOT_STATUSES:
 			continue
-		available = max(0, qty - get_reserved_qty(lot, warehouse))
-		if qty_zero(available):
-			continue
 		batch = frappe.db.get_value(
 			"Batch",
 			lot,
-			["item", "expiry_date", "manufacturing_date", "custom_supplier_batch", "creation"],
+			[
+				"item",
+				"expiry_date",
+				"manufacturing_date",
+				"custom_supplier_batch",
+				"custom_use_until_date",
+				"creation",
+			],
 			as_dict=True,
 		)
+		if _expiry_blocks(batch):
+			continue
+		available = max(0, qty - get_reserved_qty(lot, warehouse))
+		if qty_zero(available):
+			continue
 		balances.append(
 			frappe._dict(
 				{
@@ -96,7 +105,7 @@ def get_putaway_date(batch_no, warehouse):
 	return date[0][0] if date and date[0][0] else None
 
 
-def suggest_issue_allocations(item_code, qty, warehouse=None):
+def suggest_issue_allocations(item_code, qty, warehouse=None, allow_short=False):
 	"""FEFO across lots, then FIFO by putaway_date inside a lot."""
 	needed = flt(qty)
 	if needed <= epsilon():
@@ -122,21 +131,33 @@ def suggest_issue_allocations(item_code, qty, warehouse=None):
 		take = min(row.available_quantity, needed)
 		if take <= epsilon():
 			continue
+		location_code = (
+			frappe.db.get_value("Warehouse", row.warehouse, "custom_location_code")
+			or frappe.db.get_value(
+				"Store Location",
+				{"warehouse": row.warehouse, "disabled": 0},
+				"location_code",
+				order_by="modified desc",
+			)
+			or row.warehouse
+		)
 		allocations.append(
 			frappe._dict(
 				{
 					"item_code": item_code,
 					"lot_id": row.lot_id,
 					"warehouse": row.warehouse,
+					"location_code": location_code,
 					"quantity": take,
 					"expiry_date": row.expiry_date,
 					"supplier_batch": row.supplier_batch,
+					"method": "FEFO" if row.expiry_date else "FIFO",
 				}
 			)
 		)
 		needed -= take
 
-	if needed > epsilon():
+	if needed > epsilon() and not allow_short:
 		frappe.throw(
 			_("Not enough issuable stock for {0}. Short by {1}.").format(item_code, frappe.utils.fmt_money(needed, format="#.###"))
 		)
@@ -190,3 +211,14 @@ def pending_putaway_queue():
 			}
 		)
 	return queue
+
+
+def _expiry_blocks(batch):
+	"""Skip a lot inside 3 days of expiry unless quality set a use-until date that is still open."""
+	if not batch or not batch.get("expiry_date"):
+		return False
+	days_left = date_diff(getdate(batch.expiry_date), getdate(nowdate()))
+	if days_left >= 3:
+		return False
+	allowed = batch.get("custom_use_until_date")
+	return not (allowed and getdate(allowed) >= getdate(nowdate()))

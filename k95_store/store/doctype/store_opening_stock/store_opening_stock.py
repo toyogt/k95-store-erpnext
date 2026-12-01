@@ -9,7 +9,6 @@ class StoreOpeningStock(Document):
 		self.db_set(
 			{
 				"lot_id": self.lot_id,
-				"stock_entry": self.stock_entry,
 				"status": "posted",
 				"posted_at": self.posted_at,
 				"entered_by": self.entered_by,
@@ -17,4 +16,7 @@ class StoreOpeningStock(Document):
 		)
 
 	def on_cancel(self):
+		from k95_store.stock.posting import cancel_lines
+
+		cancel_lines(self)
 		self.db_set("status", "pending")

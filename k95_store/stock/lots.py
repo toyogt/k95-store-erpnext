@@ -6,10 +6,25 @@ from k95_store.constants import FROZEN_LOT_STATUSES, HELD_LOT_STATUSES, OPENING_
 from k95_store.stock.utils import epsilon, get_receiving_warehouse, qty_zero
 
 
-def next_lot_id(opening=False):
+def item_initials(item_code):
+	name = frappe.db.get_value("Item", item_code, "item_name") if item_code else None
+	letters = "".join(ch for ch in (name or item_code or "ITEM").upper() if ch.isalnum())
+	return (letters[:4] or "ITEM").ljust(4, "X")[:4]
+
+
+def next_lot_id(opening=False, item_code=None):
+	day = nowdate().replace("-", "")
 	if opening:
-		return make_series_name("LOT-OPEN-.#####")
-	return make_series_name("LOT-.YYYY.MM.DD.-.####")
+		prefix = f"LOT-OPEN-{day}-"
+	else:
+		prefix = f"LOT-{day}-{item_initials(item_code)}-"
+	existing = frappe.get_all("Batch", filters={"batch_id": ["like", f"{prefix}%"]}, pluck="batch_id")
+	seq = 0
+	for batch_id in existing:
+		tail = (batch_id or "").rsplit("-", 1)[-1]
+		if tail.isdigit():
+			seq = max(seq, int(tail))
+	return f"{prefix}{seq + 1:02d}"
 
 
 def make_series_name(pattern):
@@ -77,6 +92,14 @@ def validate_batch(doc, method=None):
 	if doc.expiry_date and doc.manufacturing_date:
 		if getdate(doc.expiry_date) < getdate(doc.manufacturing_date):
 			frappe.throw(_("Expiry date cannot be before manufacture date for lot {0}.").format(doc.batch_id))
+	doc.custom_qr_code = doc.batch_id or doc.name
+
+
+def after_save_batch(doc, method=None):
+	"""Build printable QR image after the Batch has a name."""
+	from k95_store.stock.qr import ensure_lot_qr
+
+	ensure_lot_qr(doc)
 
 
 def recompute_lot_status(batch_no):

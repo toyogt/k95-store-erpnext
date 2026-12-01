@@ -6,13 +6,18 @@
  "field_order": [
   "lot_id",
   "item_code",
-  "location",
-  "location_code",
+  "item_name",
+  "manufacturing_date",
+  "expiry_date",
   "quantity",
+  "location",
+  "store_location",
+  "location_code",
   "notes"
  ],
  "fields": [
   {
+   "columns": 2,
    "fieldname": "lot_id",
    "fieldtype": "Link",
    "label": "Lot",
@@ -25,29 +30,68 @@
    "fieldtype": "Link",
    "label": "Item",
    "options": "Item",
-   "in_list_view": 1,
-   "fetch_from": "lot_id.item"
+   "fetch_from": "lot_id.item",
+   "read_only": 1
   },
   {
-   "fieldname": "location",
-   "fieldtype": "Link",
-   "label": "Location",
-   "options": "Warehouse",
+   "columns": 2,
+   "fetch_from": "item_code.item_name",
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "manufacturing_date",
+   "fieldtype": "Date",
+   "label": "MFG",
+   "in_list_view": 1,
+   "description": "Editable. Updates the lot (Batch)."
+  },
+  {
+   "columns": 1,
+   "fieldname": "expiry_date",
+   "fieldtype": "Date",
+   "label": "Expiry",
+   "in_list_view": 1,
+   "description": "Editable. Updates the lot (Batch)."
+  },
+  {
+   "columns": 1,
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Qty",
    "in_list_view": 1,
    "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "location",
+   "fieldtype": "Link",
+   "label": "Store",
+   "options": "Warehouse",
+   "in_list_view": 1,
+   "reqd": 1,
+   "description": "ERPNext warehouse where stock posts."
+  },
+  {
+   "columns": 2,
+   "fieldname": "store_location",
+   "fieldtype": "Link",
+   "label": "Location",
+   "options": "Store Location",
+   "in_list_view": 1,
+   "reqd": 1,
+   "description": "Physical bin under the store. Filtered by warehouse."
   },
   {
    "fieldname": "location_code",
    "fieldtype": "Data",
    "label": "Location Code",
-   "fetch_from": "location.custom_location_code"
-  },
-  {
-   "fieldname": "quantity",
-   "fieldtype": "Float",
-   "label": "Quantity",
-   "in_list_view": 1,
-   "reqd": 1
+   "fetch_from": "store_location.location_code",
+   "read_only": 1
   },
   {
    "fieldname": "notes",
@@ -57,7 +101,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-11-27 20:40:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Putaway Item",

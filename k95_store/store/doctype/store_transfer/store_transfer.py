@@ -14,7 +14,6 @@ class StoreTransfer(Document):
 		post_transfer(self)
 		self.db_set(
 			{
-				"stock_entry": self.stock_entry,
 				"status": "completed",
 				"transferred_by": self.transferred_by,
 				"transferred_at": self.transferred_at,
@@ -22,4 +21,7 @@ class StoreTransfer(Document):
 		)
 
 	def on_cancel(self):
+		from k95_store.stock.posting import cancel_lines
+
+		cancel_lines(self)
 		self.db_set("status", "cancelled")

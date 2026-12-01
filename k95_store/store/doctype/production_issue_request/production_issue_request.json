@@ -5,6 +5,16 @@
  "engine": "InnoDB",
  "field_order": [
   "production_serial",
+  "finished_item",
+  "bom",
+  "request_by",
+  "request_qty",
+  "litres_per_batch",
+  "bottles_per_batch",
+  "calculated_batches",
+  "calculated_litres",
+  "calculated_bottles",
+  "batch_size",
   "requested_by",
   "status",
   "quality_status",
@@ -17,7 +27,75 @@
    "fieldname": "production_serial",
    "fieldtype": "Data",
    "label": "Production Serial",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Type the batch serial yourself. Each serial can only be used once."
+  },
+  {
+   "fieldname": "finished_item",
+   "fieldtype": "Link",
+   "label": "Finished Item",
+   "options": "Item",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "bom",
+   "fieldtype": "Link",
+   "label": "Recipe",
+   "options": "BOM",
+   "description": "Template for one batch. Example: 1000 litres → 3700 bottles output (issue 4000 bottles/caps with wastage)."
+  },
+  {
+   "fieldname": "request_by",
+   "fieldtype": "Select",
+   "label": "Request By",
+   "options": "Batch\nLitre",
+   "default": "Litre",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "request_qty",
+   "fieldtype": "Float",
+   "label": "Batch or Litres",
+   "description": "Enter litres (e.g. 1400) or batches. Materials scale from the 1000 LTR recipe template.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "litres_per_batch",
+   "fieldtype": "Float",
+   "label": "Litres per Batch",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bottles_per_batch",
+   "fieldtype": "Float",
+   "label": "Bottles per Batch",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculated_batches",
+   "fieldtype": "Float",
+   "label": "Batches",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculated_litres",
+   "fieldtype": "Float",
+   "label": "Litres",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculated_bottles",
+   "fieldtype": "Float",
+   "label": "Bottles",
+   "read_only": 1
+  },
+  {
+   "fieldname": "batch_size",
+   "fieldtype": "Float",
+   "label": "Batch Size",
+   "hidden": 1,
+   "read_only": 1
   },
   {
    "fieldname": "requested_by",

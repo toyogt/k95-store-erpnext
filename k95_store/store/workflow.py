@@ -29,6 +29,7 @@ EDIT_ROLES = {
 		"Store Manager",
 		"System Manager",
 	],
+	"Closed": ["Store Manager", "System Manager"],
 	"Cancelled": ["Gate Entry Editor", "Store Manager", "System Manager"],
 }
 
@@ -36,6 +37,7 @@ DOCSTATUS = {
 	"Draft": "0",
 	"Pending Verification": "0",
 	"Submitted": "1",
+	"Closed": "1",
 	"Cancelled": "2",
 }
 
@@ -43,6 +45,7 @@ STATE_STYLE = {
 	"Draft": "Warning",
 	"Pending Verification": "Info",
 	"Submitted": "Success",
+	"Closed": "Inverse",
 	"Cancelled": "Danger",
 }
 
@@ -60,6 +63,11 @@ TRANSITIONS = [
 	("Pending Verification", "Submit", "Submitted", "Gate Entry Editor"),
 	("Pending Verification", "Submit", "Submitted", "Store Manager"),
 	("Pending Verification", "Submit", "Submitted", "System Manager"),
+	("Submitted", "Mark Closed", "Closed", "Store Manager", "doc.status != 'CLOSED'"),
+	("Submitted", "Mark Closed", "Closed", "System Manager", "doc.status != 'CLOSED'"),
+	("Submitted", "Cancel", "Cancelled", "Gate Entry Editor", None),
+	("Submitted", "Cancel", "Cancelled", "Store Manager", None),
+	("Submitted", "Cancel", "Cancelled", "System Manager", None),
 ]
 
 
@@ -69,7 +77,7 @@ def ensure_gate_entry_workflow():
 	frappe.clear_cache(doctype="Gate Entry")
 	for state, style in STATE_STYLE.items():
 		_ensure_named("Workflow State", "workflow_state_name", state, {"style": style})
-	for _state, action, _next, _role in TRANSITIONS:
+	for _state, action, _next, _role, *_rest in TRANSITIONS:
 		_ensure_named("Workflow Action Master", "workflow_action_name", action)
 
 	workflow_name = "Gate Entry"
@@ -98,7 +106,7 @@ def ensure_gate_entry_workflow():
 					"allow_edit": role,
 				},
 			)
-	for state, action, next_state, role in TRANSITIONS:
+	for state, action, next_state, role, *rest in TRANSITIONS:
 		if not frappe.db.exists("Role", role):
 			continue
 		doc.append(
@@ -109,6 +117,7 @@ def ensure_gate_entry_workflow():
 				"next_state": next_state,
 				"allowed": role,
 				"allow_self_approval": 1,
+				"condition": rest[0] if rest else None,
 			},
 		)
 	doc.save(ignore_permissions=True)

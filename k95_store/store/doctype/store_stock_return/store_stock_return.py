@@ -2,7 +2,12 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from k95_store.outbound.returns import post_stock_return, should_auto_approve, validate_stock_return
+from k95_store.outbound.returns import (
+	cancel_stock_return,
+	post_stock_return,
+	should_auto_approve,
+	validate_stock_return,
+)
 
 
 class StoreStockReturn(Document):
@@ -31,6 +36,10 @@ class StoreStockReturn(Document):
 		post_stock_return(self)
 		self.save()
 
+	def cancel_return(self):
+		cancel_stock_return(self)
+		self.save()
+
 
 @frappe.whitelist()
 def submit_request(name):
@@ -53,4 +62,12 @@ def post(name, posting_location=None):
 	if posting_location:
 		doc.posting_location = posting_location
 	doc.post()
+	return doc
+
+
+@frappe.whitelist()
+def cancel_return(name):
+	frappe.only_for(("Store Manager", "System Manager"))
+	doc = frappe.get_doc("Store Stock Return", name)
+	doc.cancel_return()
 	return doc

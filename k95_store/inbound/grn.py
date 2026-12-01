@@ -1,6 +1,6 @@
 import frappe
 from frappe import _
-from frappe.utils import date_diff, flt, getdate
+from frappe.utils import cint, date_diff, flt, getdate, rounded
 
 from k95_store.constants import DEFAULT_EPSILON
 from k95_store.inbound.qc import create_damage_report
@@ -16,6 +16,26 @@ from k95_store.stock.utils import (
 def before_validate_purchase_receipt(doc, method=None):
 	if doc.is_return:
 		return
+	# An empty draft has no tax calculation, so the rounded total stays empty
+	# and ERPNext crashes while writing the amount in words.
+	if not doc.get("items"):
+		for fieldname in (
+			"total",
+			"base_total",
+			"net_total",
+			"base_net_total",
+			"grand_total",
+			"base_grand_total",
+			"rounded_total",
+			"base_rounded_total",
+			"rounding_adjustment",
+			"base_rounding_adjustment",
+		):
+			if doc.meta.has_field(fieldname) and doc.get(fieldname) is None:
+				doc.set(fieldname, 0)
+	_fill_screen_fields(doc)
+	_ensure_supplier_name(doc)
+	_apply_supplier_price(doc)
 	for row in doc.items or []:
 		if row.get("custom_is_reject_line"):
 			continue
@@ -29,12 +49,139 @@ def before_validate_purchase_receipt(doc, method=None):
 			row.discount_percentage = flt(row.discount_amount) / base * 100
 		else:
 			row.discount_amount = base * flt(row.discount_percentage) / 100
+	_apply_purchase_tax(doc)
+
+
+def _validate_unique_gate_entry(doc):
+	gate = doc.get("custom_gate_entry")
+	if not gate:
+		return
+	other = frappe.db.get_value(
+		"Purchase Receipt",
+		{
+			"custom_gate_entry": gate,
+			"docstatus": ["<", 2],
+			"is_return": 0,
+			"name": ["!=", doc.name or ""],
+		},
+		"name",
+	)
+	if other:
+		frappe.throw(
+			_("Gate Entry {0} already has Purchase Receipt {1}. One gate entry can have only one GRN.").format(
+				gate, other
+			),
+			title=_("Gate Entry already used"),
+		)
+
+
+def _fill_screen_fields(doc):
+	"""Copy the short header facts the GRN screen shows. Do not overwrite a value already set."""
+	if doc.meta.has_field("custom_received_by") and not doc.get("custom_received_by"):
+		owner = doc.owner or frappe.session.user
+		doc.custom_received_by = frappe.db.get_value("User", owner, "email") or owner
+	if doc.meta.has_field("custom_gst_type") and not doc.get("custom_gst_type"):
+		template = doc.get("taxes_and_charges") or ""
+		if "Inter-state" in template or "Inter State" in template:
+			doc.custom_gst_type = "IGST"
+		elif "Intra" in template:
+			doc.custom_gst_type = "CGST/SGST"
+	if not doc.get("custom_gate_entry") or not doc.meta.has_field("custom_vehicle_number"):
+		return
+	gate = frappe.db.get_value(
+		"Gate Entry",
+		doc.custom_gate_entry,
+		["vehicle_number", "driver_name", "driver_number", "arrived_at", "transport_type"],
+		as_dict=True,
+	)
+	if not gate:
+		return
+	for source, target in (
+		("vehicle_number", "custom_vehicle_number"),
+		("driver_name", "custom_driver_name"),
+		("driver_number", "custom_driver_number"),
+		("arrived_at", "custom_arrived_at"),
+		("transport_type", "custom_transport_type"),
+	):
+		if doc.meta.has_field(target) and not doc.get(target) and gate.get(source):
+			doc.set(target, gate.get(source))
+
+
+def backfill_screen_fields():
+	"""Fill the short header fields on receipts saved before those fields existed."""
+	names = frappe.get_all(
+		"Purchase Receipt",
+		filters={"is_return": 0},
+		pluck="name",
+	)
+	fields = (
+		"custom_received_by",
+		"custom_gst_type",
+		"custom_vehicle_number",
+		"custom_driver_name",
+		"custom_driver_number",
+		"custom_arrived_at",
+		"custom_transport_type",
+	)
+	for name in names:
+		doc = frappe.get_doc("Purchase Receipt", name)
+		before = {field: doc.get(field) for field in fields if doc.meta.has_field(field)}
+		_fill_screen_fields(doc)
+		for field, old in before.items():
+			if doc.get(field) != old:
+				doc.db_set(field, doc.get(field), update_modified=False)
+	frappe.db.commit()
+
+
+def backfill_line_totals():
+	"""Round GST and the line total on receipts saved before that rule."""
+	names = frappe.get_all("Purchase Receipt", filters={"is_return": 0}, pluck="name")
+	for name in names:
+		doc = frappe.get_doc("Purchase Receipt", name)
+		for row in doc.items or []:
+			if row.get("custom_is_reject_line"):
+				continue
+			before_gst = flt(row.custom_gst_amount)
+			before_total = flt(row.get("custom_line_total"))
+			_set_line_gst(row)
+			if flt(row.custom_gst_amount) != before_gst:
+				frappe.db.set_value(
+					"Purchase Receipt Item",
+					row.name,
+					"custom_gst_amount",
+					row.custom_gst_amount,
+					update_modified=False,
+				)
+			if flt(row.custom_line_total) != before_total:
+				frappe.db.set_value(
+					"Purchase Receipt Item",
+					row.name,
+					"custom_line_total",
+					row.custom_line_total,
+					update_modified=False,
+				)
+		before = {
+			field: doc.get(field)
+			for field in (
+				"custom_taxable_total",
+				"custom_gst_total",
+				"custom_grn_value",
+				"custom_value_difference",
+				"custom_value_flag",
+			)
+		}
+		_apply_grn_summary(doc)
+		for field, old in before.items():
+			if doc.get(field) != old:
+				doc.db_set(field, doc.get(field), update_modified=False)
+	frappe.db.commit()
 
 
 def validate_purchase_receipt(doc, method=None):
 	if doc.is_return:
 		return
 
+	_validate_unique_gate_entry(doc)
 	_set_line_warehouses(doc)
 	_validate_supplier(doc)
 	_validate_source_document(doc)
@@ -45,6 +192,7 @@ def validate_purchase_receipt(doc, method=None):
 	_validate_po_qty(doc)
 	_filter_supplier_items(doc)
 	_set_line_warehouses(doc)
+	_show_gst_rate_on_tax_row(doc)
 
 
 def before_submit_purchase_receipt(doc, method=None):
@@ -53,13 +201,16 @@ def before_submit_purchase_receipt(doc, method=None):
 	_validate_source_document(doc, strict=True)
 	_validate_bill(doc, strict=True)
 	_validate_po_qty(doc, strict=True)
-	_split_damage_lines(doc)
+	_validate_receiving_images(doc)
+	_validate_quality_inspections(doc)
 	_set_line_warehouses(doc)
 	for row in doc.items:
 		assert_store_item(row.item_code)
 		_validate_item_flags(row)
+		if not _row_needs_lot(row):
+			continue
 		if not row.custom_lot_id:
-			row.custom_lot_id = next_lot_id()
+			row.custom_lot_id = next_lot_id(item_code=row.item_code)
 		_ensure_lot_for_row(doc, row)
 		row.use_serial_batch_fields = 1
 		row.batch_no = row.custom_lot_id
@@ -71,11 +222,9 @@ def on_submit_purchase_receipt(doc, method=None):
 	_close_gate(doc)
 	_apply_charges(doc)
 	_create_inbound_damage_reports(doc)
+	_ensure_debit_note(doc)
 	for row in doc.items:
-		if row.custom_lot_id:
-			# reject / pending_qc statuses are set on the batch; do not let recompute wipe them
-			if row.get("custom_is_reject_line") or row.get("custom_qc_required"):
-				continue
+		if row.custom_lot_id and not row.get("custom_is_reject_line"):
 			recompute_lot_status(row.custom_lot_id)
 
 
@@ -123,44 +272,42 @@ def _validate_supplier(doc):
 def _validate_source_document(doc, strict=False):
 	arrival = _arrival_type(doc)
 	has_po = any(row.purchase_order for row in doc.items if not row.get("custom_is_reject_line"))
-	has_typed_po = bool(doc.get("custom_typed_po_number"))
-	has_pr = bool(doc.get("custom_linked_pr_number"))
-	bypass = bool(doc.get("custom_po_bypass"))
+	has_typed_po = bool((doc.get("custom_typed_po_number") or "").strip())
+	bypassed = cint(doc.get("custom_po_bypass"))
 
-	if arrival == "LOCAL":
-		if strict and not has_pr:
-			frappe.throw(_("Local arrival requires a linked Material Request / Local Purchase Authorization."))
-		if bypass and strict and not is_store_manager():
-			frappe.throw(_("Only a Store Manager can use PO Bypass."))
+	# Local / invoice / courier / return receipts are allowed without a Purchase Order.
+	if arrival in ("LOCAL", "RETURN", "COURIER", "Invoice"):
 		return
 
-	if arrival == "RETURN":
-		return
-
-	if strict and not (has_po or has_typed_po or has_pr or bypass):
-		frappe.throw(_("Link a Purchase Order or Material Request, or have a Store Manager tick PO Bypass."))
-	if bypass:
-		if strict and not is_store_manager():
-			frappe.throw(_("PO Bypass is a Store Manager exception, not the local-buy path."))
+	if bypassed:
 		if strict and not (doc.get("custom_po_bypass_reason") or "").strip():
-			frappe.throw(_("PO Bypass reason is required."))
+			frappe.throw(_("Enter a reason when bypassing the Purchase Order."))
+		return
+
+	if strict and not (has_po or has_typed_po):
+		frappe.throw(
+			_(
+				"Link a Purchase Order, enter the PO number, set Arrival to LOCAL, or check No Purchase Order."
+			)
+		)
 	if has_typed_po and strict and not has_po:
-		frappe.throw(_("Typed PO number is not enough. Pick the open Purchase Order lines."))
+		frappe.throw(
+			_(
+				"Typed PO number is not enough. Pick the open Purchase Order lines, "
+				"or check No Purchase Order for a local receipt without a PO."
+			)
+		)
 
 
 def _validate_bill(doc, strict=False):
+	# A kacha bill has no invoice number. The number is stored only when the bill has one.
+	# A local arrival still requires the supplier name.
 	_sync_invoice_identity(doc)
-	local_without_bill = _arrival_type(doc) == "LOCAL" and not doc.get("custom_supplier_bill_is_final")
+	_ensure_supplier_name(doc)
 	if doc.meta.has_field("custom_supplier_bill_is_final"):
 		doc.custom_final_bill_pending = 0 if doc.custom_supplier_bill_is_final else 1
-	if not strict:
-		return
-	if local_without_bill:
-		return
-	if not _invoice_number(doc):
-		frappe.throw(_("Invoice number is required."))
-	if not _invoice_date(doc):
-		frappe.throw(_("Invoice date is required."))
+	if strict and _arrival_type(doc) == "LOCAL" and not (doc.get("supplier_name") or "").strip():
+		frappe.throw(_("Supplier name is required for a local arrival."))
 
 
 def _invoice_number(doc):
@@ -175,8 +322,6 @@ def _sync_invoice_identity(doc):
 	number = (doc.get("custom_invoice_number") or "").strip()
 	if number and not doc.get("supplier_delivery_note"):
 		doc.supplier_delivery_note = number
-	elif doc.get("supplier_delivery_note") and not number:
-		doc.custom_invoice_number = doc.supplier_delivery_note
 	if number and doc.meta.has_field("bill_no") and not doc.get("bill_no"):
 		doc.bill_no = number
 	invoice_date = doc.get("custom_invoice_date")
@@ -188,7 +333,9 @@ def _sync_invoice_identity(doc):
 
 def _validate_items(doc):
 	if not doc.items:
-		frappe.throw(_("At least one item is required."))
+		if doc.docstatus == 1:
+			frappe.throw(_("At least one item is required."))
+		return
 	seen = False
 	for row in doc.items:
 		if flt(row.qty) > DEFAULT_EPSILON:
@@ -243,9 +390,168 @@ def _set_po_comparison(row, accepted):
 	row.custom_fill_rate = (accepted / base * 100) if base else 0
 
 
+def _ensure_supplier_name(doc):
+	if doc.get("supplier") and not (doc.get("supplier_name") or "").strip():
+		doc.supplier_name = frappe.db.get_value("Supplier", doc.supplier, "supplier_name") or doc.supplier
+
+
+def _apply_supplier_price(doc):
+	"""Fill an empty rate from the supplier's item price, then from the buying price list."""
+	if doc.docstatus == 1 or not doc.get("buying_price_list"):
+		return
+	for row in doc.items or []:
+		if row.get("custom_is_reject_line") or not row.item_code or flt(row.rate):
+			continue
+		rate = _matching_item_price(doc, row)
+		if not rate:
+			continue
+		row.price_list_rate = rate
+		row.rate = rate
+
+
+def _matching_item_price(doc, row):
+	from erpnext.stock.get_item_details import get_item_price
+
+	args = frappe._dict(
+		{
+			"price_list": doc.buying_price_list,
+			"uom": row.uom,
+			"supplier": doc.supplier,
+			"transaction_date": doc.posting_date,
+		}
+	)
+	prices = get_item_price(args, row.item_code) if doc.supplier else []
+	if not prices:
+		args.supplier = None
+		prices = get_item_price(args, row.item_code)
+	if not prices:
+		return 0
+	return flt(prices[0][1] if not isinstance(prices[0], dict) else prices[0].get("price_list_rate"))
+
+
+@frappe.whitelist()
+def supplier_item_rate(item_code, supplier=None, price_list=None, uom=None, posting_date=None):
+	doc = frappe._dict(
+		supplier=supplier,
+		buying_price_list=price_list,
+		posting_date=posting_date,
+		docstatus=0,
+	)
+	row = frappe._dict(item_code=item_code, uom=uom, rate=0)
+	return _matching_item_price(doc, row) or None
+
+
+def _apply_purchase_tax(doc):
+	"""Set the purchase tax template from GST type, and each line's item tax category."""
+	if doc.docstatus == 1 or doc.is_return or not doc.get("items"):
+		return
+	template = _purchase_tax_template(doc)
+	if template and (doc.taxes_and_charges != template or not doc.taxes):
+		from erpnext.controllers.accounts_controller import get_taxes_and_charges
+
+		doc.taxes_and_charges = template
+		doc.set("taxes", [])
+		for tax in get_taxes_and_charges("Purchase Taxes and Charges Template", template) or []:
+			doc.append("taxes", tax)
+	for row in doc.items:
+		if row.get("custom_is_reject_line") or not row.item_code:
+			continue
+		template_name = _line_item_tax_template(doc, row)
+		if template_name:
+			row.item_tax_template = template_name
+			if not flt(row.custom_gst_rate):
+				row.custom_gst_rate = flt(
+					frappe.db.get_value("Item Tax Template", template_name, "gst_rate")
+				)
+	_apply_freight_on_taxes(doc)
+
+
+def _purchase_tax_template(doc):
+	if not doc.company:
+		return None
+	gst_type = doc.get("custom_gst_type") or ""
+	if gst_type == "IGST":
+		category = "Out-State"
+	elif gst_type == "CGST/SGST":
+		category = "In-State"
+	elif doc.get("taxes_and_charges") and "Intra" in doc.taxes_and_charges:
+		category = "In-State"
+	else:
+		category = "Out-State"
+	return frappe.db.get_value(
+		"Purchase Taxes and Charges Template",
+		{"company": doc.company, "tax_category": category, "disabled": 0},
+		"name",
+	)
+
+
+def _line_item_tax_template(doc, row):
+	posting = getdate(doc.posting_date) if doc.posting_date else None
+	wanted = flt(row.get("custom_gst_rate"))
+	rows = frappe.get_all(
+		"Item Tax",
+		filters={"parent": row.item_code, "parenttype": "Item"},
+		fields=["item_tax_template", "valid_from"],
+		order_by="valid_from desc",
+	)
+	fallback = None
+	for tax in rows:
+		if tax.valid_from and posting and getdate(tax.valid_from) > posting:
+			continue
+		details = frappe.db.get_value(
+			"Item Tax Template",
+			tax.item_tax_template,
+			["company", "disabled", "gst_rate"],
+			as_dict=True,
+		)
+		if not details or details.disabled or (details.company and details.company != doc.company):
+			continue
+		if wanted and flt(details.gst_rate) == wanted:
+			return tax.item_tax_template
+		fallback = fallback or tax.item_tax_template
+	return fallback
+
+
+def _apply_freight_on_taxes(doc):
+	doc.taxes = [
+		tax
+		for tax in (doc.taxes or [])
+		if not (tax.charge_type == "Actual" and (tax.description or "") in ("Freight", "Unloading"))
+	]
+	charges = []
+	if (doc.get("custom_freight_option") or "NONE") == "EXTRA_NOW" and flt(doc.get("custom_freight_amount")):
+		charges.append(("Freight", flt(doc.custom_freight_amount)))
+	if (doc.get("custom_unloading_option") or "NONE") == "EXTRA_NOW" and flt(doc.get("custom_unloading_amount")):
+		charges.append(("Unloading", flt(doc.custom_unloading_amount)))
+	if not charges:
+		return
+	from k95_store.inbound.charges import _charge_account
+
+	try:
+		account = _charge_account(doc.company)
+	except frappe.ValidationError:
+		return
+	for description, amount in charges:
+		doc.append(
+			"taxes",
+			{
+				"charge_type": "Actual",
+				"account_head": account,
+				"description": description,
+				"tax_amount": amount,
+			},
+		)
+
+
+def _rupee(value):
+	return rounded(flt(value), 0)
+
+
 def _set_line_gst(row):
 	net = flt(row.amount) or (flt(row.qty) * flt(row.rate))
-	row.custom_gst_amount = net * flt(row.get("custom_gst_rate")) / 100
+	row.custom_gst_amount = _rupee(net * flt(row.get("custom_gst_rate")) / 100)
+	if row.meta.has_field("custom_line_total"):
+		row.custom_line_total = _rupee(net) + flt(row.custom_gst_amount)
 
 
 def _set_mismatch_type(row, accepted, rejected):
@@ -272,12 +578,15 @@ def _apply_grn_summary(doc):
 	billed = sum(flt(row.get("custom_ordered_qty")) for row in goods)
 	base = po_qty or billed
 	doc.custom_fill_rate = (accepted / base * 100) if base else 0
+	taxable = sum(flt(row.amount) or (flt(row.qty) * flt(row.rate)) for row in goods)
 	gst = sum(flt(row.get("custom_gst_amount")) for row in goods)
+	if doc.meta.has_field("custom_taxable_total"):
+		doc.custom_taxable_total = taxable
 	doc.custom_gst_total = gst
 	if flt(doc.get("total_taxes_and_charges")):
 		grn_value = flt(doc.grand_total)
 	else:
-		grn_value = flt(doc.grand_total) + gst
+		grn_value = sum(flt(row.get("custom_line_total")) for row in goods) or (taxable + gst)
 	doc.custom_grn_value = grn_value
 	invoice_total = flt(doc.get("custom_bill_grand_total"))
 	difference = (invoice_total - grn_value) if invoice_total else 0
@@ -405,11 +714,22 @@ def _filter_supplier_items(doc):
 
 
 def _validate_item_flags(row):
+	"""Lot identity is captured on the GRN line. Dates only when the item has shelf life."""
 	item = frappe.get_cached_doc("Item", row.item_code)
-	if item.get("custom_mfg_date_required") and not row.get("custom_mfg_date"):
+	need_dates = (
+		cint(item.get("has_expiry_date"))
+		or cint(item.get("custom_mfg_date_required"))
+		or cint(item.get("custom_expiry_required"))
+	)
+	if need_dates and not row.get("custom_mfg_date"):
 		frappe.throw(_("Manufacture date is required for {0}.").format(row.item_code))
-	if item.get("custom_expiry_required") and not row.get("custom_expiry_date"):
+	if need_dates and not row.get("custom_expiry_date"):
 		frappe.throw(_("Expiry date is required for {0}.").format(row.item_code))
+	if row.get("custom_mfg_date") and row.get("custom_expiry_date"):
+		if getdate(row.custom_expiry_date) < getdate(row.custom_mfg_date):
+			frappe.throw(
+				_("Expiry date cannot be before manufacture date for {0}.").format(row.item_code)
+			)
 	min_life = item.get("custom_min_shelf_life_days") or item.get("shelf_life_in_days")
 	if min_life and row.get("custom_mfg_date"):
 		frappe.msgprint(
@@ -418,12 +738,95 @@ def _validate_item_flags(row):
 		)
 
 
+def _row_needs_lot(row):
+	"""One GRN line = one lot. Place/split across warehouses happens later on Store Putaway."""
+	if not row.item_code or row.get("custom_is_reject_line"):
+		return False
+	item = frappe.get_cached_doc("Item", row.item_code)
+	return bool(
+		cint(item.get("custom_lot_required"))
+		or cint(item.get("has_batch_no"))
+		or cint(item.get("has_expiry_date"))
+		or cint(item.get("custom_mfg_date_required"))
+		or cint(item.get("custom_expiry_required"))
+	)
+
+
 def _lot_status_for_row(row):
 	if row.get("custom_is_reject_line"):
 		return "rejected"
-	if cint_qc(row.item_code):
-		return "pending_qc"
 	return "pending_putaway"
+
+
+def _validate_receiving_images(doc):
+	photos = [row for row in (doc.get("custom_receiving_images") or []) if row.get("image")]
+	if photos:
+		return
+	frappe.throw(
+		_(
+			"Add the photos taken when the store checked the material after the gate entry. The GRN stays a draft without them."
+		)
+	)
+
+
+def _validate_quality_inspections(doc):
+	"""QC items need a Quality Inspection on this GRN. Cancelled QI does not count."""
+	for row in doc.items or []:
+		if row.get("custom_is_reject_line") or not row.item_code or not _line_needs_qc(row):
+			continue
+		inspections = frappe.get_all(
+			"Quality Inspection",
+			filters={
+				"item_code": row.item_code,
+				"reference_type": "Purchase Receipt",
+				"reference_name": doc.name,
+			},
+			fields=["name", "docstatus", "status"],
+			order_by="modified desc",
+		)
+		active = [qi for qi in inspections if qi.docstatus != 2]
+		if not active:
+			if inspections:
+				frappe.throw(
+					_(
+						"{0} has a cancelled Quality Inspection. Create a new Quality Inspection for this GRN before submit."
+					).format(row.item_code),
+					title=_("Quality Inspection cancelled"),
+				)
+			frappe.throw(
+				_(
+					"{0} needs a Quality Inspection on this GRN before submit. Create and Accept the Quality Inspection first."
+				).format(row.item_code),
+				title=_("Quality Inspection required"),
+			)
+
+		accepted = next((qi for qi in active if qi.docstatus == 1 and qi.status == "Accepted"), None)
+		if accepted:
+			row.quality_inspection = accepted.name
+			continue
+
+		rejected = next((qi for qi in active if qi.docstatus == 1 and qi.status == "Rejected"), None)
+		if rejected:
+			frappe.throw(
+				_(
+					"Quality Inspection {0} for {1} is Rejected. The item is not accepted for use, so this GRN stays a draft."
+				).format(rejected.name, row.item_code),
+				title=_("Quality Inspection rejected"),
+			)
+
+		draft = next((qi for qi in active if qi.docstatus == 0), None)
+		frappe.throw(
+			_(
+				"{0} has Quality Inspection {1}, but it is not submitted as Accepted yet. Submit and Accept it before this GRN."
+			).format(row.item_code, draft.name if draft else active[0].name),
+			title=_("Quality Inspection not accepted"),
+		)
+
+
+def _line_needs_qc(row):
+	if row.get("custom_qc_required"):
+		return True
+	return bool(frappe.db.get_value("Item", row.item_code, "custom_qc_required"))
 
 
 def _ensure_lot_for_row(doc, row):
@@ -449,17 +852,56 @@ def _ensure_lot_for_row(doc, row):
 
 def _create_inbound_damage_reports(doc):
 	for row in doc.items:
-		if not row.get("custom_is_reject_line") or not row.custom_lot_id:
+		if row.get("custom_is_reject_line"):
+			continue
+		damaged = flt(row.get("custom_damaged_qty"))
+		if damaged <= DEFAULT_EPSILON or not row.custom_lot_id:
 			continue
 		create_damage_report(
 			source="inbound",
 			lot_id=row.custom_lot_id,
 			item_code=row.item_code,
-			quantity=row.qty,
+			quantity=damaged,
 			grn=doc.name,
 			gate_entry=doc.get("custom_gate_entry"),
 			description=row.get("custom_mismatch_reason") or "Inbound damaged quantity",
 		)
+
+
+def _ensure_debit_note(doc):
+	lines = []
+	for row in doc.items:
+		if row.get("custom_is_reject_line"):
+			continue
+		short = flt(row.get("custom_short_qty"))
+		rejected = flt(row.get("custom_damaged_qty"))
+		if short <= DEFAULT_EPSILON and rejected <= DEFAULT_EPSILON:
+			continue
+		lines.append(
+			{
+				"item_code": row.item_code,
+				"item_name": row.item_name,
+				"short_qty": short,
+				"rejected_qty": rejected,
+				"rate": flt(row.rate),
+				"amount": (short + rejected) * flt(row.rate),
+			}
+		)
+	if not lines:
+		return
+	if frappe.db.exists("Store Debit Note", {"grn": doc.name, "status": "Draft"}):
+		return
+	frappe.get_doc(
+		{
+			"doctype": "Store Debit Note",
+			"supplier": doc.supplier,
+			"grn": doc.name,
+			"gate_entry": doc.get("custom_gate_entry"),
+			"posting_date": doc.posting_date,
+			"note": doc.get("custom_grn_note"),
+			"items": lines,
+		}
+	).insert(ignore_permissions=True)
 
 
 def _close_gate(doc):
@@ -477,11 +919,181 @@ def _reopen_gate(doc):
 		"Purchase Receipt",
 		{"custom_gate_entry": gate, "docstatus": 1, "name": ["!=", doc.name], "is_return": 0},
 	)
-	if not other:
+	if not other and not frappe.db.get_value("Gate Entry", gate, "close_reason"):
 		frappe.db.set_value("Gate Entry", gate, "status", "OPEN")
+
+
+def _show_gst_rate_on_tax_row(doc):
+	"""Show the item's GST percent on the tax row. The amount still comes from the item tax category."""
+	maps = []
+	for row in doc.items or []:
+		if row.get("custom_is_reject_line"):
+			continue
+		raw = row.get("item_tax_rate") or {}
+		if isinstance(raw, str):
+			raw = frappe.parse_json(raw) or {}
+		if raw:
+			maps.append(raw)
+	if not maps:
+		return
+	for tax in doc.taxes or []:
+		if not tax.account_head or tax.charge_type == "Actual" or flt(tax.rate):
+			continue
+		rates = {
+			flt(item_tax.get(tax.account_head))
+			for item_tax in maps
+			if tax.account_head in item_tax
+		}
+		if len(rates) != 1:
+			continue
+		rate = next(iter(rates))
+		if rate:
+			tax.rate = rate
 
 
 def _apply_charges(doc):
 	from k95_store.inbound.charges import create_landed_cost_if_needed
 
 	create_landed_cost_if_needed(doc)
+
+
+def correct_submitted_grn_tax(name):
+	"""Write the missing GST onto a submitted GRN without reposting stock.
+
+	Cancel is not used. Quantity, rate, warehouse, batch, stock ledger, putaway,
+	and the gate stay as they are. GST is a Total charge, so it is not added to
+	the stock value.
+	"""
+	doc = frappe.get_doc("Purchase Receipt", name)
+	if doc.docstatus != 1:
+		frappe.throw(_("Tax on a draft GRN is applied when the draft is saved."))
+	if frappe.db.exists("Purchase Invoice Item", {"purchase_receipt": name, "docstatus": ("!=", 2)}):
+		frappe.throw(_("This GRN is already on a purchase invoice. Leave its tax as posted."))
+
+	frozen = {
+		row.name: (
+			flt(row.qty),
+			flt(row.rate),
+			flt(row.valuation_rate),
+			row.warehouse,
+			row.batch_no,
+			row.serial_and_batch_bundle,
+		)
+		for row in doc.items
+	}
+	doc.docstatus = 0
+	_apply_purchase_tax(doc)
+	from erpnext.controllers.taxes_and_totals import calculate_taxes_and_totals
+	from india_compliance.gst_india.overrides.transaction import (
+		ItemGSTDetails,
+		ItemGSTTreatment,
+		set_gst_breakup,
+		set_gst_tax_type,
+	)
+
+	calculate_taxes_and_totals(doc)
+	set_gst_tax_type(doc)
+	ItemGSTDetails().update(doc)
+	ItemGSTTreatment().set(doc)
+	set_gst_breakup(doc)
+	doc.update_valuation_rate()
+	doc.set_total_in_words()
+	_show_gst_rate_on_tax_row(doc)
+	doc.docstatus = 1
+	_apply_grn_summary(doc)
+
+	for row in doc.items:
+		qty, rate, valuation, warehouse, batch_no, bundle = frozen[row.name]
+		if (
+			flt(row.qty) != qty
+			or flt(row.rate) != rate
+			or flt(row.valuation_rate) != valuation
+			or row.warehouse != warehouse
+			or row.batch_no != batch_no
+			or row.serial_and_batch_bundle != bundle
+		):
+			frappe.throw(_("Tax correction would change stock on {0}. It was not saved.").format(row.item_code))
+
+	_write_submitted_tax(doc)
+	return {
+		"name": doc.name,
+		"total": doc.net_total,
+		"tax": doc.total_taxes_and_charges,
+		"grand_total": doc.grand_total,
+		"rounded_total": doc.rounded_total,
+		"gst_treatment": doc.items[0].gst_treatment if doc.items else None,
+	}
+
+
+def _write_submitted_tax(doc):
+	frappe.db.delete(
+		"Purchase Taxes and Charges",
+		{"parent": doc.name, "parenttype": "Purchase Receipt", "parentfield": "taxes"},
+	)
+	meta = frappe.get_meta("Purchase Taxes and Charges")
+	fieldnames = {df.fieldname for df in meta.fields}
+	for tax in doc.taxes:
+		child = frappe.new_doc("Purchase Taxes and Charges")
+		values = {key: value for key, value in tax.as_dict().items() if key in fieldnames and value is not None}
+		child.update(values)
+		child.parent = doc.name
+		child.parenttype = "Purchase Receipt"
+		child.parentfield = "taxes"
+		child.docstatus = 1
+		child.idx = tax.idx
+		child.db_insert()
+
+	item_fields = (
+		"item_tax_template",
+		"item_tax_rate",
+		"gst_treatment",
+		"igst_rate",
+		"igst_amount",
+		"cgst_rate",
+		"cgst_amount",
+		"sgst_rate",
+		"sgst_amount",
+		"cess_rate",
+		"cess_amount",
+		"cess_non_advol_rate",
+		"cess_non_advol_amount",
+		"taxable_value",
+	)
+	for row in doc.items:
+		frappe.db.set_value(
+			"Purchase Receipt Item",
+			row.name,
+			{field: row.get(field) for field in item_fields},
+			update_modified=False,
+		)
+
+	header_fields = (
+		"taxes_and_charges",
+		"base_taxes_and_charges_added",
+		"base_taxes_and_charges_deducted",
+		"base_total_taxes_and_charges",
+		"taxes_and_charges_added",
+		"taxes_and_charges_deducted",
+		"total_taxes_and_charges",
+		"base_grand_total",
+		"base_rounding_adjustment",
+		"base_rounded_total",
+		"base_in_words",
+		"grand_total",
+		"rounding_adjustment",
+		"rounded_total",
+		"in_words",
+		"gst_breakup_table",
+		"custom_taxable_total",
+		"custom_gst_total",
+		"custom_grn_value",
+		"custom_value_difference",
+		"custom_value_flag",
+	)
+	header = {
+		field: doc.get(field)
+		for field in header_fields
+		if frappe.db.has_column("Purchase Receipt", field)
+	}
+	frappe.db.set_value("Purchase Receipt", doc.name, header, update_modified=True)
+	frappe.clear_document_cache("Purchase Receipt", doc.name)

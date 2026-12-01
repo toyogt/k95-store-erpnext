@@ -45,6 +45,47 @@ def open_gate_entries_without_grn():
 
 
 @frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def gate_entry_link_query(doctype, txt, searchfield, start, page_len, filters):
+	"""OPEN gate entries that do not already have a draft or submitted GRN.
+
+	The current Purchase Receipt keeps its own Gate Entry visible so the link
+	does not disappear while editing.
+	"""
+	filters = filters or {}
+	current = filters.get("exclude_receipt") or ""
+	return frappe.db.sql(
+		"""
+		select ge.name, ge.vehicle_number, ge.supplier_name, ge.status, ge.arrival_type
+		from `tabGate Entry` ge
+		where ge.status = 'OPEN'
+			and ge.docstatus < 2
+			and ge.{key} like %(txt)s
+			and (
+				not exists (
+					select 1
+					from `tabPurchase Receipt` pr
+					where pr.custom_gate_entry = ge.name
+						and pr.docstatus < 2
+						and ifnull(pr.is_return, 0) = 0
+						and (%(current)s = '' or pr.name != %(current)s)
+				)
+			)
+		order by ge.arrived_at desc
+		limit %(start)s, %(page_len)s
+		""".format(
+			key=searchfield
+		),
+		{
+			"txt": f"%{txt}%",
+			"current": current,
+			"start": start,
+			"page_len": page_len,
+		},
+	)
+
+
+@frappe.whitelist()
 def make_purchase_receipt_from_gate_entry(gate_entry):
 	frappe.has_permission("Gate Entry", "read", doc=gate_entry, throw=True)
 	frappe.has_permission("Purchase Receipt", "create", throw=True)
@@ -52,6 +93,8 @@ def make_purchase_receipt_from_gate_entry(gate_entry):
 	existing = _existing_receipt(gate.name)
 	if existing:
 		return {"name": existing, "created": 0}
+	if gate.status == "CLOSED":
+		frappe.throw(_("This gate entry is closed. Receiving is finished."))
 	if not gate.supplier:
 		frappe.throw(_("Select a Supplier on the gate entry before creating the GRN."))
 	pr = _new_receipt(gate)
@@ -59,7 +102,10 @@ def make_purchase_receipt_from_gate_entry(gate_entry):
 	for row in pr.items:
 		if not row.custom_ordered_qty:
 			row.custom_ordered_qty = row.qty
-	pr.insert()
+	if pr.items:
+		pr.insert()
+	else:
+		pr.insert(ignore_mandatory=True)
 	return {"name": pr.name, "created": 1}
 
 
@@ -170,8 +216,6 @@ def _new_receipt(gate):
 	pr.custom_gate_entry = gate.name
 	pr.custom_arrival_type = gate.arrival_type or "PO"
 	pr.custom_typed_po_number = gate.po_number or gate.purchase_order
-	if gate.notes:
-		pr.custom_grn_note = gate.notes
 	_apply_receiving_warehouse(pr)
 	if not pr.company:
 		pr.company = _company()

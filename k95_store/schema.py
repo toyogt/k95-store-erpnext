@@ -8,6 +8,7 @@ def run():
 	ensure_roles()
 	ensure_custom_fields()
 	ensure_property_setters()
+	hide_item_clutter_fields()
 	ensure_warehouse_tree()
 	ensure_workspace()
 	from k95_store.store.workflow import ensure_gate_entry_workflow
@@ -35,50 +36,125 @@ def ensure_custom_fields():
 
 	custom_fields = {
 		"Item": [
-			_field("custom_k95_store_tab", "Store", "Tab Break", insert_after="disabled"),
-			_field("custom_store_item", "Store Item", "Check", default="0", insert_after="custom_k95_store_tab"),
+			# After Quality so Details / Inventory stay native; Store owns lot + QC flags only.
 			_field(
-				"custom_item_category",
-				"Store Category",
-				"Select",
-				options=category_options,
-				insert_after="custom_store_item",
+				"custom_k95_store_tab",
+				"Store",
+				"Tab Break",
+				insert_after="inspection_required_before_delivery",
 			),
-			_field("custom_mfg_date_required", "Manufacture Date Required", "Check", default="0"),
-			_field("custom_expiry_required", "Expiry Date Required", "Check", default="0"),
-			_field("custom_allow_auto_generate", "Allow Auto Batch", "Check", default="0"),
 			_field(
-				"custom_batch_format_rule",
-				"Batch Format Rule",
-				"Link",
-				options="Batch Format Rule",
+				"custom_lot_required",
+				"Require Lot on GRN",
+				"Check",
+				default="0",
+				description="Every GRN line creates one lot (Batch) in Receiving. Manufacture/expiry are required only when Has Expiry Date is on. Split qty across warehouses on Store Putaway, not by creating extra lots.",
+				insert_after="custom_k95_store_tab",
 			),
 			_field(
 				"custom_qc_required",
 				"QC Required",
 				"Check",
 				default="0",
-				description="GRN creates a pending_qc lot. It cannot be put away to storage until QC is passed.",
+				description="GRN stays draft until an Accepted Quality Inspection. Lot stays pending_qc until passed.",
+				insert_after="custom_lot_required",
 			),
-			_field("custom_min_shelf_life_days", "Min Shelf Life Days", "Int"),
+			_field(
+				"custom_min_shelf_life_days",
+				"Min Shelf Life Days",
+				"Int",
+				insert_after="custom_qc_required",
+			),
+			_field(
+				"custom_allow_auto_generate",
+				"Allow Auto Batch",
+				"Check",
+				default="0",
+				insert_after="custom_min_shelf_life_days",
+			),
+			_field(
+				"custom_batch_format_rule",
+				"Batch Format Rule",
+				"Link",
+				options="Batch Format Rule",
+				insert_after="custom_allow_auto_generate",
+			),
+			# Driven by Require Lot on GRN; kept for existing validation, not shown on the form.
+			_field(
+				"custom_mfg_date_required",
+				"Manufacture Date Required",
+				"Check",
+				default="0",
+				hidden=1,
+				insert_after="custom_batch_format_rule",
+			),
+			_field(
+				"custom_expiry_required",
+				"Expiry Date Required",
+				"Check",
+				default="0",
+				hidden=1,
+				insert_after="custom_mfg_date_required",
+			),
+			_field(
+				"custom_store_item",
+				"Store Item",
+				"Check",
+				default="0",
+				hidden=1,
+				insert_after="custom_expiry_required",
+			),
+			_field(
+				"custom_item_category",
+				"Store Category",
+				"Select",
+				options=category_options,
+				hidden=1,
+				insert_after="custom_store_item",
+			),
 		],
 		"Warehouse": [
-			_field("custom_k95_store_section", "Store Location", "Section Break"),
-			_field("custom_location_code", "Location Code", "Data", unique=1, in_standard_filter=1),
+			# Bin details live on DocType Store Location. Warehouse keeps only type for stock rules.
+			_field(
+				"custom_k95_store_section",
+				"Store",
+				"Section Break",
+				description="Physical bins (floor/rack/place + QR) are Store Location records linked to this warehouse.",
+			),
 			_field(
 				"custom_location_type",
 				"Location Type",
 				"Select",
 				options=location_options,
 				default="storage",
+				description="receiving / storage / rejected / quarantine for stock rules.",
 			),
-			_field("custom_floor", "Floor", "Data"),
-			_field("custom_section", "Section", "Data"),
-			_field("custom_place", "Place", "Data"),
-			_field("custom_slab", "Slab", "Data"),
-			_field("custom_rack", "Rack", "Data"),
-			_field("custom_capacity_limit", "Capacity Limit", "Float", description="Stored, not enforced."),
-			_field("custom_current_utilization", "Current Utilization", "Float"),
+			_field("custom_location_code", "Location Code", "Data", unique=1, in_standard_filter=1, hidden=1),
+			_field("custom_warehouse_code", "Warehouse Code", "Data", hidden=1),
+			_field("custom_section_remarks", "Section Remarks", "Small Text", hidden=1),
+			_field("custom_floor", "Floor", "Data", hidden=1),
+			_field("custom_section", "Section", "Data", hidden=1),
+			_field("custom_place", "Place", "Data", hidden=1),
+			_field("custom_slab", "Slab", "Data", hidden=1),
+			_field("custom_rack", "Rack", "Data", hidden=1),
+			_field("custom_capacity_limit", "Capacity Limit", "Float", hidden=1),
+			_field("custom_current_utilization", "Current Utilization", "Float", hidden=1),
+			_field("custom_qr_code", "QR Code", "Data", read_only=1, hidden=1),
+		],
+		"BOM": [
+			_field("custom_k95_store_section", "Store Recipe", "Section Break"),
+			_field(
+				"custom_litres_per_batch",
+				"Litres per Batch",
+				"Float",
+				description="One batch of this recipe, for example 1000. Materials on the BOM are for this one batch.",
+			),
+			_field(
+				"custom_bottles_per_batch",
+				"Bottles per Batch",
+				"Float",
+				description="Expected finished bottles from one batch (net yield), for example 3700. Bottle/cap material lines can be higher for wastage (e.g. 4000).",
+			),
 		],
 		"Batch": [
 			_field("custom_k95_store_section", "Store Lot", "Section Break"),
@@ -97,68 +173,365 @@ def ensure_custom_fields():
 			_field("custom_invoice_number", "Invoice Number", "Data"),
 			_field("custom_invoice_date", "Invoice Date", "Date"),
 			_field("custom_hold_reason", "Hold Reason", "Small Text"),
+			_field("custom_use_until_date", "Use Until", "Date"),
+			_field("custom_quality_score", "Quality Score", "Float"),
+			_field(
+				"custom_qr_code",
+				"QR Code",
+				"Data",
+				read_only=1,
+				description="Scan payload = Lot ID.",
+			),
+			_field(
+				"custom_qr_image",
+				"QR Image",
+				"Attach Image",
+				read_only=1,
+				insert_after="custom_qr_code",
+			),
 		],
 		"Purchase Receipt": [
-			_field("custom_k95_store_tab", "Store", "Tab Break"),
-			_field("custom_gate_entry", "Gate Entry", "Link", options="Gate Entry", in_standard_filter=1),
+			# Placed just before Address & Contact so Details keeps supplier + items.
+			_field(
+				"custom_k95_store_tab",
+				"Store",
+				"Tab Break",
+				insert_after="pricing_rule_details",
+			),
+			_field("custom_receipt_section", "Receipt", "Section Break", insert_after="custom_k95_store_tab"),
+			_field(
+				"custom_gate_entry",
+				"Gate Entry",
+				"Link",
+				options="Gate Entry",
+				in_standard_filter=1,
+				insert_after="custom_receipt_section",
+			),
 			_field(
 				"custom_arrival_type",
-				"Arrival Type",
+				"Arrival",
 				"Select",
 				options="PO\nInvoice\nLOCAL\nRETURN\nCOURIER",
 				fetch_from="custom_gate_entry.arrival_type",
 				in_standard_filter=1,
+				insert_after="custom_gate_entry",
 			),
-			_field("custom_supplier_bill_is_final", "Supplier Bill Is Final", "Check", default="1"),
-			_field("custom_final_bill_pending", "Final Bill Pending", "Check", default="0"),
-			_field("custom_po_bypass", "PO Bypass", "Check", default="0"),
+			_field(
+				"custom_invoice_number",
+				"Invoice No",
+				"Data",
+				in_standard_filter=1,
+				allow_on_submit=1,
+				insert_after="custom_arrival_type",
+			),
+			_field(
+				"custom_invoice_date",
+				"Invoice Date",
+				"Date",
+				allow_on_submit=1,
+				insert_after="custom_invoice_number",
+			),
+			_field("custom_col_receipt", "", "Column Break", insert_after="custom_invoice_date"),
+			_field(
+				"custom_typed_po_number",
+				"PO Number",
+				"Data",
+				insert_after="custom_col_receipt",
+			),
+			_field(
+				"custom_po_date",
+				"PO Date",
+				"Date",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_typed_po_number",
+			),
+			_field(
+				"custom_po_bypass",
+				"No Purchase Order",
+				"Check",
+				default="0",
+				hidden=0,
+				description="For local / walk-in receipts with no open PO. Set Arrival to LOCAL, or check this and enter a reason.",
+				insert_after="custom_po_date",
+			),
 			_field(
 				"custom_po_bypass_reason",
-				"PO Bypass Reason",
+				"No-PO reason",
 				"Small Text",
-				depends_on="custom_po_bypass",
-				mandatory_depends_on="custom_po_bypass",
+				hidden=0,
+				depends_on="eval:doc.custom_po_bypass",
+				mandatory_depends_on="eval:doc.custom_po_bypass",
+				insert_after="custom_po_bypass",
 			),
-			_field("custom_typed_po_number", "Typed PO Number", "Data"),
-			_field("custom_linked_pr_number", "Linked Material Request / PR", "Data"),
+			_field(
+				"custom_supplier_bill_is_final",
+				"Bill is final",
+				"Check",
+				default="1",
+				insert_after="custom_po_bypass_reason",
+			),
+			_field(
+				"custom_show_all_items",
+				"Show all items",
+				"Check",
+				default="0",
+				insert_after="custom_supplier_bill_is_final",
+			),
+			_field(
+				"custom_po_delay_days",
+				"PO delay (days)",
+				"Int",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_show_all_items",
+			),
+			_field(
+				"custom_invoice_delay_days",
+				"Invoice delay (days)",
+				"Int",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_po_delay_days",
+			),
+			_field("custom_col_receipt_2", "", "Column Break", hidden=1, insert_after="custom_invoice_delay_days"),
+			_field(
+				"custom_gst_type",
+				"GST Type",
+				"Select",
+				options="\nIGST\nCGST/SGST",
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_col_receipt_2",
+			),
+			_field(
+				"custom_fill_rate",
+				"Fill Rate %",
+				"Percent",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_gst_type",
+			),
+			_field(
+				"custom_final_bill_pending",
+				"Final bill pending",
+				"Check",
+				default="0",
+				hidden=1,
+				insert_after="custom_fill_rate",
+			),
+			# Kept hidden. Details already shows native tax and grand total.
+			_field(
+				"custom_amounts_section",
+				"Amounts",
+				"Section Break",
+				hidden=1,
+				insert_after="custom_final_bill_pending",
+			),
 			_field(
 				"custom_bill_grand_total",
-				"Invoice Total",
+				"Invoice total",
 				"Currency",
-				description="Total printed on the supplier invoice. A difference of more than ₹2 against the GRN value is flagged.",
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_amounts_section",
+			),
+			_field(
+				"custom_taxable_total",
+				"Taxable (Rate × Qty)",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_bill_grand_total",
+			),
+			_field("custom_col_amounts", "", "Column Break", hidden=1, insert_after="custom_taxable_total"),
+			_field(
+				"custom_gst_total",
+				"Total GST",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_col_amounts",
+			),
+			_field("custom_col_amounts_2", "", "Column Break", hidden=1, insert_after="custom_gst_total"),
+			_field(
+				"custom_grn_value",
+				"Grand Total",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_col_amounts_2",
+			),
+			_field(
+				"custom_value_difference",
+				"Difference",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_grn_value",
+			),
+			_field(
+				"custom_value_flag",
+				"Above ₹2",
+				"Check",
+				read_only=1,
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_value_difference",
+			),
+			_field(
+				"custom_gate_section",
+				"From the gate",
+				"Section Break",
+				collapsible=1,
+				insert_after="custom_value_flag",
+			),
+			_field(
+				"custom_vehicle_number",
+				"Vehicle",
+				"Data",
+				read_only=1,
+				allow_on_submit=1,
+				fetch_from="custom_gate_entry.vehicle_number",
+				insert_after="custom_gate_section",
+			),
+			_field(
+				"custom_driver_name",
+				"Driver",
+				"Data",
+				read_only=1,
+				allow_on_submit=1,
+				fetch_from="custom_gate_entry.driver_name",
+				insert_after="custom_vehicle_number",
+			),
+			_field(
+				"custom_driver_number",
+				"Phone",
+				"Data",
+				read_only=1,
+				allow_on_submit=1,
+				fetch_from="custom_gate_entry.driver_number",
+				insert_after="custom_driver_name",
+			),
+			_field("custom_col_gate", "", "Column Break", insert_after="custom_driver_number"),
+			_field(
+				"custom_transport_type",
+				"Transport",
+				"Data",
+				read_only=1,
+				allow_on_submit=1,
+				fetch_from="custom_gate_entry.transport_type",
+				insert_after="custom_col_gate",
+			),
+			_field(
+				"custom_arrived_at",
+				"Arrived",
+				"Datetime",
+				read_only=1,
+				allow_on_submit=1,
+				fetch_from="custom_gate_entry.arrived_at",
+				insert_after="custom_transport_type",
+			),
+			_field(
+				"custom_received_by",
+				"Received by",
+				"Data",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_arrived_at",
+			),
+			_field("custom_col_gate_2", "", "Column Break", hidden=1, insert_after="custom_received_by"),
+			_field(
+				"custom_charges_section",
+				"Freight and unloading",
+				"Section Break",
+				collapsible=1,
+				insert_after="custom_col_gate_2",
 			),
 			_field(
 				"custom_freight_option",
-				"Freight Option",
+				"Freight",
 				"Select",
 				options="NONE\nEXTRA_NOW\nEXTRA_LATER",
 				default="NONE",
+				insert_after="custom_charges_section",
 			),
 			_field(
 				"custom_freight_amount",
-				"Freight Amount",
+				"Freight amount",
 				"Currency",
 				depends_on="eval:doc.custom_freight_option=='EXTRA_NOW' || doc.custom_freight_option=='EXTRA_LATER'",
+				insert_after="custom_freight_option",
 			),
+			_field("custom_col_charges", "", "Column Break", insert_after="custom_freight_amount"),
 			_field(
 				"custom_unloading_option",
-				"Unloading Option",
+				"Unloading",
 				"Select",
 				options="NONE\nEXTRA_NOW\nEXTRA_LATER",
 				default="NONE",
+				insert_after="custom_col_charges",
 			),
 			_field(
 				"custom_unloading_amount",
-				"Unloading Amount",
+				"Unloading amount",
 				"Currency",
 				depends_on="eval:doc.custom_unloading_option=='EXTRA_NOW' || doc.custom_unloading_option=='EXTRA_LATER'",
+				insert_after="custom_unloading_option",
 			),
 			_field(
 				"custom_allocation_basis",
-				"Charge Allocation Basis",
+				"Allocate by",
 				"Select",
 				options="VALUE\nQTY",
 				default="VALUE",
+				insert_after="custom_unloading_amount",
+			),
+			_field("custom_col_charges_2", "", "Column Break", hidden=1, insert_after="custom_allocation_basis"),
+			_field(
+				"custom_notes_section",
+				"Notes",
+				"Section Break",
+				collapsible=1,
+				hidden=1,
+				insert_after="custom_col_charges_2",
+			),
+			_field(
+				"custom_grn_note",
+				"Note",
+				"Small Text",
+				allow_on_submit=1,
+				hidden=1,
+				insert_after="custom_notes_section",
+			),
+			_field("custom_col_notes", "", "Column Break", hidden=1, insert_after="custom_grn_note"),
+			_field(
+				"custom_linked_pr_number",
+				"Linked MR",
+				"Data",
+				hidden=1,
+				insert_after="custom_col_notes",
+			),
+			_field(
+				"custom_invoice_section",
+				"Invoice images",
+				"Section Break",
+				insert_after="custom_linked_pr_number",
+			),
+			_field(
+				"custom_invoice_images",
+				"Invoice images",
+				"Table",
+				options="Store Invoice Image",
+				allow_on_submit=1,
+				insert_after="custom_invoice_section",
 			),
 			_field(
 				"custom_checklist_run",
@@ -166,51 +539,30 @@ def ensure_custom_fields():
 				"Link",
 				options="Gate Entry Checklist Run",
 				hidden=1,
-			),
-			_field("custom_show_all_items", "Show All Items", "Check", default="0"),
-			_field("custom_invoice_number", "Invoice Number", "Data", in_standard_filter=1, allow_on_submit=1),
-			_field("custom_invoice_date", "Invoice Date", "Date", allow_on_submit=1),
-			_field("custom_grn_note", "GRN Note", "Small Text", allow_on_submit=1),
-			_field("custom_po_date", "PO Date", "Date", read_only=1, allow_on_submit=1),
-			_field("custom_po_delay_days", "PO to GRN Delay (days)", "Int", read_only=1, allow_on_submit=1),
-			_field(
-				"custom_invoice_delay_days",
-				"Invoice to GRN Delay (days)",
-				"Int",
-				read_only=1,
-				allow_on_submit=1,
-			),
-			_field("custom_fill_rate", "Fill Rate %", "Percent", read_only=1, allow_on_submit=1),
-			_field(
-				"custom_grn_value",
-				"GRN Value",
-				"Currency",
-				read_only=1,
-				allow_on_submit=1,
-				description="GRN total. Item GST is included when GST is not already in the tax table.",
+				insert_after="custom_invoice_images",
 			),
 			_field(
-				"custom_value_difference",
-				"Invoice vs GRN Difference",
-				"Currency",
-				read_only=1,
-				allow_on_submit=1,
+				"custom_receiving_section",
+				"Receiving photos",
+				"Section Break",
+				insert_after="custom_invoice_images",
 			),
 			_field(
-				"custom_value_flag",
-				"Value Difference Above ₹2",
-				"Check",
-				read_only=1,
-				allow_on_submit=1,
-			),
-			_field("custom_gst_total", "Item GST Total", "Currency", read_only=1, allow_on_submit=1),
-			_field(
-				"custom_invoice_images",
-				"Invoice Images",
+				"custom_receiving_images",
+				"Receiving photos",
 				"Table",
-				options="Store Invoice Image",
+				options="Store Receiving Image",
 				allow_on_submit=1,
-				description="Invoice photos for this GRN. Copy the gate entry photos or upload more. These are not compressed.",
+				description="Photos taken while checking the material. Submit needs at least one.",
+				insert_after="custom_receiving_section",
+			),
+			# Former Receiving Photos tab. Kept as a hidden section so the tab disappears.
+			_field(
+				"custom_receiving_tab",
+				"",
+				"Section Break",
+				hidden=1,
+				insert_after="custom_receiving_images",
 			),
 		],
 		"Purchase Receipt Item": [
@@ -227,15 +579,16 @@ def ensure_custom_fields():
 				"Rejected Qty",
 				"Float",
 				depends_on="",
-				in_list_view=1,
-				description="Quantity that will be received into the rejected warehouse.",
+				in_list_view=0,
+				description="",
 			),
 			_field(
 				"custom_ordered_qty",
-				"Billed Qty",
+				"Bill Qty",
 				"Float",
 				in_list_view=1,
-				description="Quantity on the supplier invoice.",
+				columns=1,
+				description="",
 			),
 			_field("custom_lot_id", "Lot ID", "Data"),
 			_field("custom_is_reject_line", "Reject Line", "Check", default="0"),
@@ -243,29 +596,55 @@ def ensure_custom_fields():
 			_field("custom_supplier_batch", "Supplier Batch", "Data"),
 			_field("custom_mfg_date", "Manufacture Date", "Date"),
 			_field("custom_expiry_date", "Expiry Date", "Date"),
-			_field("custom_short_qty", "Short Qty", "Float", read_only=1, in_list_view=1, allow_on_submit=1),
-			_field("custom_excess_qty", "Excess Qty", "Float", read_only=1, in_list_view=1, allow_on_submit=1),
-			_field("custom_po_qty", "PO Qty", "Float", read_only=1, in_list_view=1, allow_on_submit=1),
+			_field("custom_short_qty", "Short Qty", "Float", read_only=1, in_list_view=0, allow_on_submit=1),
+			_field("custom_excess_qty", "Excess Qty", "Float", read_only=1, in_list_view=0, allow_on_submit=1),
+			_field(
+				"custom_po_qty",
+				"PO Qty",
+				"Float",
+				read_only=1,
+				in_list_view=1,
+				columns=1,
+				allow_on_submit=1,
+			),
 			_field(
 				"custom_po_received_qty",
 				"Already Received Qty",
 				"Float",
 				read_only=1,
 				allow_on_submit=1,
-				description="Quantity already received on the purchase order before this GRN.",
+				description="",
 			),
-			_field("custom_fill_rate", "Fill Rate %", "Percent", read_only=1, in_list_view=1, allow_on_submit=1),
-			_field("custom_gst_rate", "GST %", "Percent", in_list_view=1),
-			_field("custom_gst_amount", "GST Amount", "Currency", read_only=1, allow_on_submit=1),
+			_field("custom_fill_rate", "Fill Rate %", "Percent", read_only=1, in_list_view=0, allow_on_submit=1),
+			_field("custom_gst_rate", "GST %", "Percent", in_list_view=1, columns=1),
+			_field(
+				"custom_gst_amount",
+				"GST",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				in_list_view=1,
+				columns=1,
+			),
+			_field(
+				"custom_line_total",
+				"Total",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				in_list_view=0,
+				columns=2,
+			),
 			_field(
 				"custom_discount_basis",
 				"Discount Basis",
 				"Select",
 				options="Percent\nAmount",
 				default="Percent",
-				in_list_view=1,
-				description="Percent uses Discount %. Amount uses Discount Amount. The line rate is the price after discount.",
+				in_list_view=0,
+				description="",
 			),
+			_field("custom_line_note", "Line note", "Data", allow_on_submit=1),
 		],
 		"Supplier": [
 			_field(
@@ -296,6 +675,111 @@ def ensure_custom_fields():
 	}
 
 	create_custom_fields(custom_fields, ignore_validate=True, update=True)
+	_demote_receiving_photos_tab()
+	_order_purchase_receipt_fields([df["fieldname"] for df in custom_fields["Purchase Receipt"]])
+	_place_item_grid()
+
+
+def _demote_receiving_photos_tab():
+	"""Receiving photos belong on the Store tab, not a separate tab."""
+	name = frappe.db.get_value(
+		"Custom Field",
+		{"dt": "Purchase Receipt", "fieldname": "custom_receiving_tab"},
+		"name",
+	)
+	if not name:
+		return
+	frappe.db.set_value(
+		"Custom Field",
+		name,
+		{"fieldtype": "Section Break", "label": "", "hidden": 1},
+		update_modified=False,
+	)
+
+
+def _order_purchase_receipt_fields(fieldnames):
+	"""Keep Store + Receiving Photos immediately before Address & Contact.
+
+	The Store tab must not sit at idx 1, or every standard field falls under it.
+	"""
+	customs = {
+		row.fieldname: row.name
+		for row in frappe.get_all(
+			"Custom Field",
+			filters={"dt": "Purchase Receipt"},
+			fields=["name", "fieldname"],
+		)
+	}
+	native = frappe.get_all(
+		"DocField",
+		filters={"parent": "Purchase Receipt"},
+		fields=["name", "fieldname"],
+		order_by="idx asc",
+	)
+	sequence = []
+	for row in native:
+		if row.fieldname == "address_and_contact_tab":
+			for fieldname in fieldnames:
+				custom_name = customs.get(fieldname)
+				if custom_name:
+					sequence.append(("Custom Field", custom_name))
+		sequence.append(("DocField", row.name))
+	for fieldname, custom_name in customs.items():
+		if fieldname not in fieldnames:
+			sequence.append(("Custom Field", custom_name))
+	for idx, (doctype, name) in enumerate(sequence, start=1):
+		frappe.db.set_value(doctype, name, "idx", idx, update_modified=False)
+	frappe.clear_cache(doctype="Purchase Receipt")
+
+
+def _place_item_grid():
+	"""Put the grid fields on free indexes so they do not share a slot with a standard field."""
+
+	def set_custom(fieldname, idx, insert_after):
+		name = frappe.db.get_value(
+			"Custom Field",
+			{"dt": "Purchase Receipt Item", "fieldname": fieldname},
+			"name",
+		)
+		if name:
+			frappe.db.set_value(
+				"Custom Field",
+				name,
+				{"idx": idx, "insert_after": insert_after},
+				update_modified=False,
+			)
+
+	def set_docfield(fieldname, idx):
+		name = frappe.db.get_value(
+			"DocField",
+			{"parent": "Purchase Receipt Item", "fieldname": fieldname},
+			"name",
+		)
+		if name:
+			frappe.db.set_value("DocField", name, "idx", idx, update_modified=False)
+
+	# Qty sits at 18. Slots 9-17 are full, so open two places in front of it once.
+	qty_idx = frappe.db.get_value(
+		"DocField",
+		{"parent": "Purchase Receipt Item", "fieldname": "qty"},
+		"idx",
+	)
+	if frappe.utils.cint(qty_idx) == 18:
+		frappe.db.sql(
+			"""
+			update `tabDocField`
+			set idx = idx + 2
+			where parent = 'Purchase Receipt Item' and idx >= 17 and idx < 200
+			"""
+		)
+	set_custom("custom_po_qty", 17, "received_and_accepted")
+	set_custom("custom_ordered_qty", 18, "custom_po_qty")
+	set_docfield("discount_percentage", 200)
+	set_docfield("discount_amount", 201)
+	set_custom("custom_gst_rate", 202, "discount_amount")
+	set_custom("custom_gst_amount", 203, "custom_gst_rate")
+	set_custom("custom_line_total", 204, "custom_gst_amount")
+	frappe.clear_cache(doctype="Purchase Receipt Item")
 
 
 def ensure_property_setters():
@@ -306,7 +790,39 @@ def ensure_property_setters():
 			"field_name": "set_warehouse",
 			"property": "description",
 			"property_type": "Small Text",
-			"value": "Store GRN must land in the Receiving warehouse. Putaway moves stock to racks.",
+			"value": "",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "apply_putaway_rule",
+			"property": "hidden",
+			"property_type": "Check",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "is_subcontracted",
+			"property": "hidden",
+			"property_type": "Check",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "supplier_warehouse",
+			"property": "hidden",
+			"property_type": "Check",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "set_from_warehouse",
+			"property": "hidden",
+			"property_type": "Check",
+			"value": "1",
 		},
 		{
 			"doctype_or_field": "DocField",
@@ -335,10 +851,162 @@ def ensure_property_setters():
 		{
 			"doctype_or_field": "DocField",
 			"doc_type": "Purchase Receipt Item",
+			"field_name": "discount_percentage",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
 			"field_name": "discount_amount",
 			"property": "in_list_view",
 			"property_type": "Check",
 			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "discount_amount",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "item_code",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "item_code",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "item_name",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "item_name",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "qty",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "qty",
+			"property": "label",
+			"property_type": "Data",
+			"value": "Accepted",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "rejected_qty",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "rate",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "uom",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "uom",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "1",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "net_amount",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "warehouse",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "amount",
+			"property": "columns",
+			"property_type": "Int",
+			"value": "2",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "amount",
+			"property": "in_list_view",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "amount",
+			"property": "label",
+			"property_type": "Data",
+			"value": "Taxable",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "supplier",
+			"property": "reqd",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt",
+			"field_name": "supplier_name",
+			"property": "read_only",
+			"property_type": "Check",
+			"value": "0",
 		},
 		{
 			"doctype_or_field": "DocField",
@@ -346,7 +1014,15 @@ def ensure_property_setters():
 			"field_name": "discount_percentage",
 			"property": "label",
 			"property_type": "Data",
-			"value": "Discount %",
+			"value": "Disc %",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Purchase Receipt Item",
+			"field_name": "discount_amount",
+			"property": "label",
+			"property_type": "Data",
+			"value": "Disc Amt",
 		},
 	]
 	for data in setters:
@@ -356,6 +1032,34 @@ def ensure_property_setters():
 			continue
 		doc = frappe.get_doc({"doctype": "Property Setter", "name": name, "is_system_generated": 1, **data})
 		doc.insert(ignore_permissions=True)
+
+
+def hide_item_clutter_fields():
+	"""Hide Item fields we do not use on the Store form (keep data, hide UI)."""
+	for fieldname in (
+		"custom_store_item",
+		"custom_item_category",
+		"custom_mfg_date_required",
+		"custom_expiry_required",
+		"custom_tally_synced",
+		"custom_tally_ledger_name",
+		"custom_tally_item_name",
+		"custom_erpk95_tab",
+		"custom_erpk95_identity_section",
+		"custom_erpk95_sync_section",
+		"custom_k95_item_id",
+		"custom_k95_item_code",
+		"custom_publish_to_k95",
+		"custom_purchase_erp",
+		"custom_k95_external_pr_id",
+		"custom_k95_external_line_id",
+		"custom_k95_sync_status",
+		"custom_k95_last_synced_at",
+		"custom_k95_last_sync_error",
+	):
+		name = frappe.db.get_value("Custom Field", {"dt": "Item", "fieldname": fieldname}, "name")
+		if name:
+			frappe.db.set_value("Custom Field", name, "hidden", 1)
 
 
 def ensure_warehouse_tree():
@@ -427,6 +1131,7 @@ def ensure_workspace():
 		("DocType", "Gate Entry", "Gate Entry"),
 		("DocType", "Purchase Receipt", "Purchase Receipt"),
 		("DocType", "Store Putaway", "Store Putaway"),
+		("DocType", "Store Location", "Store Location"),
 		("DocType", "Store Issue", "Store Issue"),
 		("DocType", "Production Issue Request", "Production Issue Request"),
 		("DocType", "Labelling Material Request", "Labelling Material Request"),

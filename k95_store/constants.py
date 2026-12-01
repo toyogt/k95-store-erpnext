@@ -11,6 +11,8 @@ ROLES = [
 	"Store Auditor",
 	"Production Requester",
 	"Labelling Requester",
+	"Quality Officer",
+	"Factory Head",
 ]
 
 LOCATION_TYPES = (
