@@ -205,6 +205,7 @@ def build():
 				field("location", "Location", "Link", options="Warehouse", in_list_view=1, reqd=1),
 				field("location_code", "Location Code", "Data", read_only=1),
 				field("quantity", "Quantity", "Float", in_list_view=1, reqd=1),
+				field("valuation_rate", "Valuation Rate", "Currency", read_only=1),
 				field("notes", "Notes", "Data"),
 			],
 		),

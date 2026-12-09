@@ -92,6 +92,8 @@ def make_purchase_receipt_from_gate_entry(gate_entry):
 	gate = frappe.get_doc("Gate Entry", gate_entry)
 	existing = _existing_receipt(gate.name)
 	if existing:
+		pr = frappe.get_doc("Purchase Receipt", existing)
+		_import_gate_attachments(pr, gate)
 		return {"name": existing, "created": 0}
 	if gate.status == "CLOSED":
 		frappe.throw(_("This gate entry is closed. Receiving is finished."))
@@ -99,6 +101,7 @@ def make_purchase_receipt_from_gate_entry(gate_entry):
 		frappe.throw(_("Select a Supplier on the gate entry before creating the GRN."))
 	pr = _new_receipt(gate)
 	_copy_invoice_images(pr, gate)
+	_copy_material_photos(pr, gate)
 	for row in pr.items:
 		if not row.custom_ordered_qty:
 			row.custom_ordered_qty = row.qty
@@ -106,6 +109,7 @@ def make_purchase_receipt_from_gate_entry(gate_entry):
 		pr.insert()
 	else:
 		pr.insert(ignore_mandatory=True)
+	_attach_gate_files(pr, gate)
 	return {"name": pr.name, "created": 1}
 
 
@@ -246,12 +250,81 @@ def _po_items(purchase_order):
 	return items
 
 
+def _import_gate_attachments(pr, gate):
+	"""Copy invoice and material photos, then attach every gate file to this GRN."""
+	if pr.docstatus == 0:
+		before_invoice = len(pr.get("custom_invoice_images") or [])
+		before_receiving = len(pr.get("custom_receiving_images") or [])
+		_copy_invoice_images(pr, gate)
+		_copy_material_photos(pr, gate)
+		changed = len(pr.get("custom_invoice_images") or []) != before_invoice or len(
+			pr.get("custom_receiving_images") or []
+		) != before_receiving
+		if changed:
+			pr.save(ignore_permissions=True)
+	_attach_gate_files(pr, gate)
+
+
 def _copy_invoice_images(pr, gate):
 	existing = {row.image for row in (pr.get("custom_invoice_images") or []) if row.image}
 	for row in gate.invoice_photo or []:
 		if row.image and row.image not in existing:
 			pr.append("custom_invoice_images", {"image": row.image, "source": "Gate Entry"})
 			existing.add(row.image)
+
+
+def _copy_material_photos(pr, gate):
+	existing = {row.image for row in (pr.get("custom_receiving_images") or []) if row.image}
+	for row in gate.material_photo or []:
+		if row.image and row.image not in existing:
+			pr.append("custom_receiving_images", {"image": row.image})
+			existing.add(row.image)
+
+
+def _attach_gate_files(pr, gate):
+	urls = []
+	for table in ("invoice_photo", "vehicle_photo", "material_photo"):
+		for row in gate.get(table) or []:
+			if row.image:
+				urls.append(row.image)
+	for row in frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "Gate Entry", "attached_to_name": gate.name},
+		fields=["file_url"],
+	):
+		if row.file_url:
+			urls.append(row.file_url)
+	seen = set()
+	for file_url in urls:
+		if not file_url or file_url in seen:
+			continue
+		seen.add(file_url)
+		if frappe.db.exists(
+			"File",
+			{
+				"file_url": file_url,
+				"attached_to_doctype": "Purchase Receipt",
+				"attached_to_name": pr.name,
+			},
+		):
+			continue
+		source = frappe.db.get_value(
+			"File",
+			{"file_url": file_url},
+			["file_name", "is_private"],
+			as_dict=True,
+		) or {}
+		frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_url": file_url,
+				"file_name": source.get("file_name") or file_url.rsplit("/", 1)[-1],
+				"is_private": source.get("is_private", 1),
+				"attached_to_doctype": "Purchase Receipt",
+				"attached_to_name": pr.name,
+				"folder": "Home",
+			}
+		).insert(ignore_permissions=True)
 
 
 def _apply_receiving_warehouse(pr):

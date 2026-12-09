@@ -13,7 +13,8 @@
   "status",
   "stock_entry",
   "transferred_by",
-  "transferred_at"
+  "transferred_at",
+  "is_return"
  ],
  "fields": [
   {
@@ -79,6 +80,14 @@
    "fieldname": "transferred_at",
    "fieldtype": "Datetime",
    "label": "Transferred At"
+  },
+  {
+   "fieldname": "is_return",
+   "fieldtype": "Check",
+   "label": "Is Return",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

@@ -54,9 +54,10 @@ def post_lines(doc, lines):
 			continue
 		detail = line.detail_name or frappe.generate_hash(length=10)
 		if line.s_warehouse and line.t_warehouse:
-			rate = _outgoing_rate(doc, line, qty)
+			rate = flt(line.incoming_rate) or _outgoing_rate(doc, line, qty)
+			inward_detail = _stamp_valuation_rate(doc, line.detail_name, rate) or (detail + "-in")
 			entries.append(_sle(doc, line, line.s_warehouse, -qty, 0, detail + "-out"))
-			entries.append(_sle(doc, line, line.t_warehouse, qty, rate, detail + "-in"))
+			entries.append(_sle(doc, line, line.t_warehouse, qty, rate, inward_detail))
 		elif line.s_warehouse:
 			entries.append(_sle(doc, line, line.s_warehouse, -qty, 0, detail))
 		elif line.warehouse or line.t_warehouse:
@@ -74,6 +75,9 @@ def post_lines(doc, lines):
 		bundle_name = _bundle(doc, entry, submit=False)
 		entry["serial_and_batch_bundle"] = bundle_name
 		if bundle_name:
+			# The bundle owns the batch. Leaving batch_no on the ledger row as well
+			# makes batch qty count the same move twice.
+			entry["batch_no"] = None
 			draft_bundles.append(bundle_name)
 	from erpnext.stock.stock_ledger import make_sl_entries
 
@@ -135,6 +139,23 @@ def _sle(doc, line, warehouse, actual_qty, incoming_rate, detail):
 	if erpnext_major() >= 16:
 		entry["posting_datetime"] = get_datetime(f"{posting_date} {posting_time}")
 	return entry
+
+
+def _stamp_valuation_rate(doc, detail_name, rate):
+	"""Store the move cost on the voucher line so ERPNext can value the inward batch.
+
+	ERPNext reads valuation_rate from the child row named by voucher_detail_no.
+	The putaway line is that row. A synthetic detail id has no column to read.
+	"""
+	child = "{0} Item".format(doc.doctype)
+	if not detail_name or not frappe.db.exists("DocType", child):
+		return None
+	if not frappe.get_meta(child).has_field("valuation_rate"):
+		return None
+	if not frappe.db.exists(child, detail_name):
+		return None
+	frappe.db.set_value(child, detail_name, "valuation_rate", rate, update_modified=False)
+	return detail_name
 
 
 def _outgoing_rate(doc, line, qty):

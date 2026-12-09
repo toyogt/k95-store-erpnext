@@ -1,4 +1,6 @@
-if (!window.__k95_gate_entry_form) {
+// The Gate Entry form script lives on the DocType.
+// This file used to register first and block that script, including Create GRN.
+if (false && !window.__k95_gate_entry_form) {
 	window.__k95_gate_entry_form = true;
 
 	const EDIT_ROLES = [

@@ -187,6 +187,8 @@ def validate_purchase_receipt(doc, method=None):
 	_validate_source_document(doc)
 	_validate_bill(doc)
 	_validate_items(doc)
+	_set_qc_approval_required(doc)
+	_validate_receiving_proof_transition(doc)
 	_apply_mismatch(doc)
 	_apply_grn_summary(doc)
 	_validate_po_qty(doc)
@@ -200,9 +202,12 @@ def before_submit_purchase_receipt(doc, method=None):
 		return
 	_validate_source_document(doc, strict=True)
 	_validate_bill(doc, strict=True)
+	_validate_arrival_papers(doc)
+	_validate_workflow_submit(doc)
 	_validate_po_qty(doc, strict=True)
 	_validate_receiving_images(doc)
 	_validate_quality_inspections(doc)
+	_split_damage_lines(doc)
 	_set_line_warehouses(doc)
 	for row in doc.items:
 		assert_store_item(row.item_code)
@@ -273,30 +278,76 @@ def _validate_source_document(doc, strict=False):
 	arrival = _arrival_type(doc)
 	has_po = any(row.purchase_order for row in doc.items if not row.get("custom_is_reject_line"))
 	has_typed_po = bool((doc.get("custom_typed_po_number") or "").strip())
-	bypassed = cint(doc.get("custom_po_bypass"))
 
-	# Local / invoice / courier / return receipts are allowed without a Purchase Order.
+	# Local arrivals have no purchase order. Invoice, courier, and return receipts may also have none.
 	if arrival in ("LOCAL", "RETURN", "COURIER", "Invoice"):
-		return
-
-	if bypassed:
-		if strict and not (doc.get("custom_po_bypass_reason") or "").strip():
-			frappe.throw(_("Enter a reason when bypassing the Purchase Order."))
 		return
 
 	if strict and not (has_po or has_typed_po):
 		frappe.throw(
-			_(
-				"Link a Purchase Order, enter the PO number, set Arrival to LOCAL, or check No Purchase Order."
-			)
+			_("Link a Purchase Order or enter the PO number. Set Arrival to LOCAL when there is no PO.")
 		)
 	if has_typed_po and strict and not has_po:
+		frappe.throw(_("Typed PO number is not enough. Pick the open Purchase Order lines."))
+
+
+def _validate_arrival_papers(doc):
+	"""PO number, invoice number, and invoice date stay optional for a local arrival."""
+	if _arrival_type(doc) == "LOCAL":
+		return
+	missing = []
+	if not (doc.get("custom_typed_po_number") or "").strip():
+		missing.append(_("PO Number"))
+	if not (doc.get("custom_invoice_number") or "").strip():
+		missing.append(_("Invoice No"))
+	if not doc.get("custom_invoice_date"):
+		missing.append(_("Invoice Date"))
+	if missing:
 		frappe.throw(
-			_(
-				"Typed PO number is not enough. Pick the open Purchase Order lines, "
-				"or check No Purchase Order for a local receipt without a PO."
+			_("{0} {1} required unless Arrival is LOCAL.").format(
+				", ".join(missing),
+				"are" if len(missing) > 1 else "is",
 			)
 		)
+
+
+def _set_qc_approval_required(doc):
+	if not doc.meta.has_field("custom_qc_approval_required"):
+		return
+	doc.custom_qc_approval_required = (
+		1
+		if any(
+			_line_needs_qc(row)
+			for row in (doc.items or [])
+			if row.item_code and not row.get("custom_is_reject_line")
+		)
+		else 0
+	)
+
+
+def _validate_receiving_proof_transition(doc):
+	if not doc.meta.has_field("workflow_state"):
+		return
+	previous = doc.get_doc_before_save()
+	if not previous:
+		return
+	if doc.get("workflow_state") == "Receiving Proof" and previous.get("workflow_state") != "Receiving Proof":
+		_validate_receiving_images(doc)
+
+
+def _validate_workflow_submit(doc):
+	if not doc.meta.has_field("workflow_state"):
+		return
+	previous = doc.get_doc_before_save()
+	previous_state = previous.get("workflow_state") if previous else None
+	if doc.get("custom_qc_approval_required"):
+		if previous_state != "Pending Quality":
+			frappe.throw(
+				_("This GRN has a QC item. Send it for quality approval, accept the inspection, then submit.")
+			)
+		return
+	if previous_state != "Receiving Proof":
+		frappe.throw(_("Add the receiving photos and use Add Receiving Proof before submitting this GRN."))
 
 
 def _validate_bill(doc, strict=False):
@@ -556,15 +607,20 @@ def _set_line_gst(row):
 
 def _set_mismatch_type(row, accepted, rejected):
 	short = flt(row.custom_short_qty)
+	excess = flt(row.custom_excess_qty)
 	if row.custom_po_qty:
 		pending = flt(row.custom_po_qty) - flt(row.custom_po_received_qty)
 		if accepted - pending > DEFAULT_EPSILON:
 			row.custom_mismatch_type = "increased"
 			return
+	# Excess is accepted plus rejected minus the ordered qty. A local receipt has no PO,
+	# so the excess number itself is what marks the line increased.
 	if rejected and short:
 		row.custom_mismatch_type = "short_and_damaged"
 	elif rejected:
 		row.custom_mismatch_type = "damaged"
+	elif excess:
+		row.custom_mismatch_type = "increased"
 	elif short:
 		row.custom_mismatch_type = "decreased"
 	else:
@@ -666,29 +722,49 @@ def _split_damage_lines(doc):
 		)
 		if already:
 			continue
-		doc.append(
-			"items",
+		rate = flt(source.rate)
+		base_rate = flt(source.base_rate) or rate
+		factor = flt(source.conversion_factor) or 1
+		data = {}
+		for df in frappe.get_meta("Purchase Receipt Item").fields:
+			if df.fieldtype in ("Section Break", "Column Break", "Tab Break"):
+				continue
+			value = source.get(df.fieldname)
+			if value is not None:
+				data[df.fieldname] = value
+		data.update(
 			{
-				"item_code": source.item_code,
-				"item_name": source.item_name,
 				"qty": damaged,
+				"stock_qty": damaged * factor,
 				"received_qty": damaged,
-				"rate": source.rate,
-				"uom": source.uom,
-				"stock_uom": source.stock_uom,
-				"conversion_factor": source.conversion_factor or 1,
+				"rejected_qty": 0,
+				"billed_amt": 0,
+				"rate": rate,
+				"base_rate": base_rate,
+				"amount": damaged * rate,
+				"base_amount": damaged * base_rate,
+				"net_rate": flt(source.net_rate) or rate,
+				"base_net_rate": flt(source.base_net_rate) or base_rate,
+				"net_amount": damaged * (flt(source.net_rate) or rate),
+				"base_net_amount": damaged * (flt(source.base_net_rate) or base_rate),
+				"purchase_order": None,
+				"purchase_order_item": None,
+				"batch_no": None,
+				"serial_and_batch_bundle": None,
+				"rejected_serial_and_batch_bundle": None,
+				"quality_inspection": None,
+				"custom_lot_id": None,
 				"custom_ordered_qty": 0,
+				"custom_short_qty": 0,
+				"custom_excess_qty": 0,
 				"custom_damaged_qty": damaged,
 				"custom_mismatch_type": "damaged",
 				"custom_mismatch_reason": source.get("custom_mismatch_reason") or "Inbound damage",
 				"custom_is_reject_line": 1,
 				"custom_qc_required": 0,
-				"custom_supplier_batch": source.get("custom_supplier_batch"),
-				"custom_mfg_date": source.get("custom_mfg_date"),
-				"custom_expiry_date": source.get("custom_expiry_date"),
-				"description": source.get("description"),
-			},
+			}
 		)
+		doc.append("items", data)
 
 
 def _filter_supplier_items(doc):
@@ -739,8 +815,8 @@ def _validate_item_flags(row):
 
 
 def _row_needs_lot(row):
-	"""One GRN line = one lot. Place/split across warehouses happens later on Store Putaway."""
-	if not row.item_code or row.get("custom_is_reject_line"):
+	"""One GRN line = one lot. A damaged line gets its own lot, flagged rejected, in the Rejected warehouse."""
+	if not row.item_code:
 		return False
 	item = frappe.get_cached_doc("Item", row.item_code)
 	return bool(
@@ -851,21 +927,36 @@ def _ensure_lot_for_row(doc, row):
 
 
 def _create_inbound_damage_reports(doc):
+	used = set()
 	for row in doc.items:
 		if row.get("custom_is_reject_line"):
 			continue
 		damaged = flt(row.get("custom_damaged_qty"))
-		if damaged <= DEFAULT_EPSILON or not row.custom_lot_id:
+		if damaged <= DEFAULT_EPSILON:
+			continue
+		lot_id = _rejected_lot_for(doc, row, damaged, used) or row.custom_lot_id
+		if not lot_id:
 			continue
 		create_damage_report(
 			source="inbound",
-			lot_id=row.custom_lot_id,
+			lot_id=lot_id,
 			item_code=row.item_code,
 			quantity=damaged,
 			grn=doc.name,
 			gate_entry=doc.get("custom_gate_entry"),
 			description=row.get("custom_mismatch_reason") or "Inbound damaged quantity",
 		)
+
+
+def _rejected_lot_for(doc, source, damaged, used):
+	for row in doc.items:
+		if not row.get("custom_is_reject_line") or row.name in used:
+			continue
+		if row.item_code != source.item_code or abs(flt(row.qty) - damaged) > DEFAULT_EPSILON:
+			continue
+		used.add(row.name)
+		return row.custom_lot_id
+	return None
 
 
 def _ensure_debit_note(doc):

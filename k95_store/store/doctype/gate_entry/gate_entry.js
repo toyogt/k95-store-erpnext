@@ -36,7 +36,7 @@ if (!window.__k95_gate_entry_form) {
 					frm.doc.status !== "CLOSED" &&
 					GRN_ROLES.some((role) => frappe.user.has_role(role))
 				) {
-					frm.add_custom_button(__("Create GRN"), () => _create_grn(frm));
+					frm.page.set_primary_action(__("Create GRN"), () => _create_grn(frm));
 				}
 			}
 			if (EDIT_ROLES.some((role) => frappe.user.has_role(role))) {

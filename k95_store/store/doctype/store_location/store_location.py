@@ -16,6 +16,16 @@ def build_location_code(doc):
 
 
 class StoreLocation(Document):
+	def before_naming(self):
+		code = build_location_code(self)
+		if code:
+			self.location_code = code
+			self.qr_code = code
+
+	def autoname(self):
+		if self.location_code:
+			self.name = self.location_code
+
 	def validate(self):
 		if not (self.warehouse_code or "").strip():
 			frappe.throw(_("Warehouse Code is required, for example WH1."))
@@ -83,5 +93,10 @@ def make_store_location(
 			"location_type": location_type or "storage",
 		}
 	)
+	code = build_location_code(doc)
+	if not code:
+		frappe.throw(_("Enter warehouse code and rack at minimum."))
+	doc.location_code = code
+	doc.qr_code = code
 	doc.insert(ignore_permissions=True)
 	return doc.as_dict()

@@ -17,7 +17,8 @@
   "section_system",
   "status",
   "gate_entry",
-  "stock_entry"
+  "stock_entry",
+  "is_return"
  ],
  "fields": [
   {
@@ -114,6 +115,14 @@
    "options": "Stock Entry",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "is_return",
+   "fieldtype": "Check",
+   "label": "Is Return",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

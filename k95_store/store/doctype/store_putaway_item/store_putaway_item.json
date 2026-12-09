@@ -10,6 +10,7 @@
   "manufacturing_date",
   "expiry_date",
   "quantity",
+  "valuation_rate",
   "location",
   "store_location",
   "location_code",
@@ -65,6 +66,13 @@
    "label": "Qty",
    "in_list_view": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "valuation_rate",
+   "fieldtype": "Currency",
+   "label": "Valuation Rate",
+   "read_only": 1,
+   "description": "Cost carried from Receiving into this bin. Filled when the putaway is submitted."
   },
   {
    "columns": 2,

@@ -19,6 +19,7 @@ frappe.ui.form.on("Purchase Receipt", {
 				"blue",
 				true
 			);
+			_workflow_hint(frm);
 		}
 		if (frm.doc.custom_value_flag) {
 			frm.dashboard.add_comment(
@@ -81,10 +82,18 @@ frappe.ui.form.on("Purchase Receipt", {
 	custom_arrival_type(frm) {
 		_apply_arrival_rules(frm);
 	},
-	custom_po_bypass(frm) {
-		_apply_arrival_rules(frm);
-		if (frm.doc.custom_po_bypass && frm.doc.custom_arrival_type === "PO") {
-			frm.set_value("custom_arrival_type", "LOCAL");
+	before_workflow_action(frm) {
+		if (frm.selected_workflow_action !== "Add Receiving Proof") {
+			return;
+		}
+		const photos = (frm.doc.custom_receiving_images || []).filter((row) => row.image);
+		if (frm.is_dirty() || !photos.length) {
+			frappe.msgprint(
+				photos.length
+					? __("Save the GRN before this step.")
+					: __("Add the photos taken while checking the material, save, then continue.")
+			);
+			return Promise.reject();
 		}
 	},
 	custom_supplier_bill_is_final(frm) {
@@ -191,11 +200,40 @@ function _compact_text(frm) {
 
 function _apply_arrival_rules(frm) {
 	const local = frm.doc.custom_arrival_type === "LOCAL";
-	frm.toggle_reqd("custom_invoice_number", false);
-	frm.toggle_reqd("custom_invoice_date", false);
+	const needsPapers = !!frm.doc.custom_arrival_type && !local;
+	frm.toggle_reqd("custom_typed_po_number", needsPapers);
+	frm.toggle_reqd("custom_invoice_number", needsPapers);
+	frm.toggle_reqd("custom_invoice_date", needsPapers);
 	frm.toggle_reqd("supplier_name", local);
-	frm.toggle_display("custom_po_bypass_reason", cint(frm.doc.custom_po_bypass));
-	frm.toggle_reqd("custom_po_bypass_reason", cint(frm.doc.custom_po_bypass));
+}
+
+function _workflow_hint(frm) {
+	const state = frm.doc.workflow_state || "GRN Draft";
+	if (state === "GRN Draft") {
+		frm.dashboard.add_comment(
+			__("Add the receiving photos, save, then use Add Receiving Proof."),
+			"blue",
+			true
+		);
+	} else if (state === "Receiving Proof" && frm.doc.custom_qc_approval_required) {
+		frm.dashboard.add_comment(
+			__("A line needs quality approval. Use Send for Quality, then accept the inspection before submit."),
+			"orange",
+			true
+		);
+	} else if (state === "Receiving Proof") {
+		frm.dashboard.add_comment(
+			__("No quality check on these items. Submit receives the stock into Receiving."),
+			"blue",
+			true
+		);
+	} else if (state === "Pending Quality") {
+		frm.dashboard.add_comment(
+			__("Accept the Quality Inspection for each QC item, then submit this GRN."),
+			"orange",
+			true
+		);
+	}
 }
 
 

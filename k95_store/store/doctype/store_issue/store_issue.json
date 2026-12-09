@@ -18,7 +18,8 @@
   "quality_at",
   "quality_remarks",
   "photos",
-  "items"
+  "items",
+  "is_return"
  ],
  "fields": [
   {
@@ -119,6 +120,14 @@
    "label": "Items",
    "options": "Store Issue Item",
    "reqd": 1
+  },
+  {
+   "fieldname": "is_return",
+   "fieldtype": "Check",
+   "label": "Is Return",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

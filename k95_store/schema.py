@@ -11,9 +11,10 @@ def run():
 	hide_item_clutter_fields()
 	ensure_warehouse_tree()
 	ensure_workspace()
-	from k95_store.store.workflow import ensure_gate_entry_workflow
+	from k95_store.store.workflow import ensure_gate_entry_workflow, ensure_purchase_receipt_workflow
 
 	ensure_gate_entry_workflow()
+	ensure_purchase_receipt_workflow()
 	frappe.clear_cache()
 
 
@@ -222,6 +223,7 @@ def ensure_custom_fields():
 				"Data",
 				in_standard_filter=1,
 				allow_on_submit=1,
+				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
 				insert_after="custom_arrival_type",
 			),
 			_field(
@@ -229,6 +231,7 @@ def ensure_custom_fields():
 				"Invoice Date",
 				"Date",
 				allow_on_submit=1,
+				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
 				insert_after="custom_invoice_number",
 			),
 			_field("custom_col_receipt", "", "Column Break", insert_after="custom_invoice_date"),
@@ -236,6 +239,7 @@ def ensure_custom_fields():
 				"custom_typed_po_number",
 				"PO Number",
 				"Data",
+				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
 				insert_after="custom_col_receipt",
 			),
 			_field(
@@ -247,29 +251,11 @@ def ensure_custom_fields():
 				insert_after="custom_typed_po_number",
 			),
 			_field(
-				"custom_po_bypass",
-				"No Purchase Order",
-				"Check",
-				default="0",
-				hidden=0,
-				description="For local / walk-in receipts with no open PO. Set Arrival to LOCAL, or check this and enter a reason.",
-				insert_after="custom_po_date",
-			),
-			_field(
-				"custom_po_bypass_reason",
-				"No-PO reason",
-				"Small Text",
-				hidden=0,
-				depends_on="eval:doc.custom_po_bypass",
-				mandatory_depends_on="eval:doc.custom_po_bypass",
-				insert_after="custom_po_bypass",
-			),
-			_field(
 				"custom_supplier_bill_is_final",
 				"Bill is final",
 				"Check",
 				default="1",
-				insert_after="custom_po_bypass_reason",
+				insert_after="custom_po_date",
 			),
 			_field(
 				"custom_show_all_items",
@@ -279,13 +265,22 @@ def ensure_custom_fields():
 				insert_after="custom_supplier_bill_is_final",
 			),
 			_field(
+				"custom_qc_approval_required",
+				"Quality approval required",
+				"Check",
+				default="0",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_show_all_items",
+			),
+			_field(
 				"custom_po_delay_days",
 				"PO delay (days)",
 				"Int",
 				read_only=1,
 				allow_on_submit=1,
 				hidden=1,
-				insert_after="custom_show_all_items",
+				insert_after="custom_qc_approval_required",
 			),
 			_field(
 				"custom_invoice_delay_days",
@@ -564,6 +559,17 @@ def ensure_custom_fields():
 				hidden=1,
 				insert_after="custom_receiving_images",
 			),
+			_field(
+				"workflow_state",
+				"Workflow State",
+				"Link",
+				options="Workflow State",
+				hidden=1,
+				read_only=1,
+				allow_on_submit=1,
+				no_copy=1,
+				insert_after="custom_receiving_tab",
+			),
 		],
 		"Purchase Receipt Item": [
 			_field(
@@ -675,9 +681,18 @@ def ensure_custom_fields():
 	}
 
 	create_custom_fields(custom_fields, ignore_validate=True, update=True)
+	_drop_purchase_receipt_bypass_fields()
 	_demote_receiving_photos_tab()
 	_order_purchase_receipt_fields([df["fieldname"] for df in custom_fields["Purchase Receipt"]])
 	_place_item_grid()
+
+
+def _drop_purchase_receipt_bypass_fields():
+	"""The No Purchase Order checkbox is replaced by Arrival = LOCAL."""
+	for fieldname in ("custom_po_bypass", "custom_po_bypass_reason"):
+		name = frappe.db.get_value("Custom Field", {"dt": "Purchase Receipt", "fieldname": fieldname})
+		if name:
+			frappe.delete_doc("Custom Field", name, force=1, ignore_permissions=True)
 
 
 def _demote_receiving_photos_tab():
