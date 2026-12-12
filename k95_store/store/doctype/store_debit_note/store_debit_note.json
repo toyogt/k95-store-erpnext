@@ -9,6 +9,7 @@
   "posting_date",
   "status",
   "grn",
+  "purchase_return",
   "gate_entry",
   "note",
   "items",
@@ -49,6 +50,15 @@
    "label": "GRN",
    "options": "Purchase Receipt",
    "reqd": 1
+  },
+  {
+   "fieldname": "purchase_return",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Purchase Return",
+   "no_copy": 1,
+   "options": "Purchase Receipt",
+   "read_only": 1
   },
   {
    "fieldname": "gate_entry",
@@ -122,6 +132,20 @@
    "read": 1,
    "report": 1,
    "role": "Store Auditor"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
   }
  ],
  "sort_field": "modified",

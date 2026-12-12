@@ -1,0 +1,246 @@
+# Chat log
+
+Record of the store and purchase discussion. If the chat is lost, this file is the memory. Add the next discussion at the bottom. Do not delete older entries.
+
+Code remains the source of truth for what the system does today. Decisions marked "not built" are agreed direction, not current behavior.
+
+## 12 Dec 2026, morning — what the documents do
+
+Asked for the use, impact, and when to use:
+
+1. Mark Closed and Cancel on Gate Entry
+2. Landed cost
+3. Stock Entry on the purchase side
+4. Retention Stock Entry
+5. Store Debit Note and Purchase Return
+6. Asset
+7. Asset Movement
+
+Written up in [purchase_gate_workflows.md](purchase_gate_workflows.md). Short form:
+
+- Gate Entry records arrival and does not receive stock. Mark Closed finishes the arrival with a reason and keeps the document submitted. Cancel voids the document. A submitted GRN also sets the gate CLOSED, and that close reopens on GRN cancel only when Close Reason is empty.
+- Landed cost adds freight or unloading onto stock already received. Quantity does not change. Extra Now posts a Landed Cost Voucher on GRN submit. Extra Later waits. NONE leaves the invoice rate as the stock rate. The account is Landed Cost Account in Store Settings.
+- Make Stock Entry on a GRN drafts a Material Transfer out of the receipt warehouse. Store Putaway is the factory path, and it posts the stock ledger without a Stock Entry. A transfer out of Receiving is blocked except for putaway to storage or a move to Rejected or Quarantine.
+- Retention Stock Entry drafts a transfer of a sample quantity into the Sample Retention Warehouse. The item needs Retain Sample, a batch, and a max sample quantity.
+- Store Debit Note claims `(short + rejected) × rate`. It does not move stock or post accounts. Purchase Return is a second Purchase Receipt with negative quantity that does reduce stock. Store Vendor Return is the store approval that creates that return from a storage or rejected location.
+- Asset is a capital item, created from a fixed-asset purchase, and it depreciates. Asset Movement only changes the asset's location and custodian. Receipt is created when the asset is submitted.
+
+## 12 Dec 2026, afternoon — follow-up
+
+### 1. Close a gate that already has a submitted GRN. Delete a wrong GRN.
+
+Mark Closed is not offered once the GRN is submitted, because Status is already CLOSED.
+
+Cancel is still offered. It cancels the gate only. The GRN, the stock, and any putaway remain. A gate with a submitted GRN should not be cancelled.
+
+A wrong receipt is fixed on the GRN:
+
+- Draft: edit or delete the draft.
+- Submitted, and nothing has been put away: Cancel the GRN. Stock in Receiving and Rejected reverses. The gate reopens when Close Reason is empty. Correct the lines and submit again.
+- Submitted, and putaway has moved the lot: cancel the putaway first, then the GRN. Cancel of the GRN fails while the quantity has left Receiving.
+- One wrong item on a bill of four, before putaway: cancel the whole GRN. A submitted receipt cannot drop one line.
+- One wrong item after the other lines are put away: cancel that lot's putaway, or return that lot from the warehouse that holds it.
+
+Agreed direction, not built: a store action that cancels the GRN only when no submitted putaway exists. Do not delete a submitted GRN. Cancel keeps the audit.
+
+### 2. Freight already on the bill, and unloading paid to labour
+
+Example given: rate 100, quantity 10, freight 50 on the bill, unloading 50 for labour.
+
+Final stock rate is 110. Stock value is 1,100.
+
+- Line rate stays 100. Material amount is 1,000.
+- Freight 50 is already the supplier's charge. Put it on the GRN taxes as Valuation and Total so the bill and the stock value both include it. Leave the freight option at NONE. Extra Now would post a Landed Cost Voucher for the same 50 and count it twice, which would make the rate 115 once unloading is added.
+- Unloading 50 is not on the supplier bill. Use Extra Now or Extra Later. The Landed Cost Voucher adds 50 to stock value only. Pay the labour against that charge.
+- GST stays out of the stock rate. It is still on the supplier bill.
+
+If the rate of 100 already includes freight, do not add the 50 again. Only the unloading 50 is extra, and the rate becomes 105.
+
+### 3. Stock Entry for finished goods, Store Putaway for purchases
+
+Agreed. Finished-goods movement between warehouses stays a Stock Entry. Incoming material is allocated by Store Putaway. Putaway transfers Receiving to the store warehouse and records the bin, and the voucher on the stock ledger is Store Putaway.
+
+Using Make Stock Entry on the GRN as well would mix purchase movements into the finished-goods audit and could move the same quantity twice. That button is not the purchase path.
+
+### 4. How to use retention here
+
+Use Retention Stock Entry for a QC sample that must leave usable stock.
+
+- Set Sample Retention Warehouse in Stock Settings. Give that warehouse location type storage, so a transfer out of Receiving is allowed while the lot is pending putaway.
+- On the raw-material item, tick Retain Sample and set the max sample quantity.
+- Run the retention from the submitted GRN while the quantity is still in Receiving. Putaway then moves only what remains.
+
+A sample that should sit in a QC bin with the rest of the lot is a putaway location, not a retention entry. Do not use retention for a rejected lot or for the full receipt.
+
+### 5. Return after putaway, one return document, debit note then accounts
+
+A return reduces quantity in the warehouse written on the return line.
+
+- After putaway, the lot is in the store warehouse. A Purchase Return created from the GRN still points at Receiving, so it fails until that warehouse is changed to the store or the rejected warehouse.
+- Store Vendor Return already takes from storage or rejected, for good or rejected material, and only up to the quantity on hand. Posting it creates a Purchase Receipt with Is Return and negative quantity. That is the stock reduction. The GRN rules (gate, photos, QC, purchase order, landed cost, debit note) are skipped on a return.
+- The stock document should stay that one Purchase Receipt. Store Vendor Return is the approval in front of it. Creating a return from the GRN button and posting a Store Vendor Return for the same goods reduces the quantity twice.
+
+Store Debit Note does not reduce quantity. Its amount is `(short + rejected) × rate`.
+
+Short quantity was never received, so it cannot be a purchase return. It is a claim for accounts to take up on the purchase invoice. Rejected quantity, and good quantity being sent back, are the lines that reduce stock, at the same rate.
+
+Agreed direction, not built:
+
+- Store writes the Store Debit Note.
+- Accounts creates the purchase return from that note, and not from the GRN button.
+- The return uses the debit-note rate and only the physical quantities (rejected, and good material being sent back).
+- Short quantity stays on the note as a money claim.
+
+Cancel of the GRN reverses its stock and reopens the gate when there is no close reason. It does not cancel a putaway. A landed cost voucher or a purchase invoice linked to the GRN has to be cleared before the GRN can be cancelled.
+
+### 6. Which items are assets
+
+Assets in this factory are the capital machines and installations: filling machine, labelling machine, boiler, air compressor, RO plant, cold room, generator, forklift, SS tank, conveyor.
+
+A machine part or a maintenance part is stock: bearing, seal, belt, nozzle, filter, oil, grease. Issue it when the machine is repaired. It becomes a repair expense.
+
+A major part that extends the life of a machine (a replacement motor, a new compressor unit) is added to the cost of that existing asset. It is not a separate asset, and it is not left as loose stock forever.
+
+### 7. Asset Movement
+
+Understood. No further change. It tracks location and custodian only.
+
+## 12 Dec 2026, later — rate name, QC sample, purchase return from the debit note
+
+### 1 and 3, 6, 7
+
+Accepted as already described. No change.
+
+### 2. What the rate of 110 is called, and the field
+
+The line rate stays 100. That field is `rate` on Purchase Receipt Item.
+
+The 110 is the **Valuation Rate**. It is stored on the same GRN line in `valuation_rate`.
+
+The extra money sits beside it:
+
+- Freight that is a tax row considered for valuation goes into `item_tax_amount` on the line.
+- Unloading (and any freight posted through a Landed Cost Voucher) goes into `landed_cost_voucher_amount` on the line.
+
+For one item, quantity 10, rate 100, freight 50 in the valuation tax, unloading 50 on the landed cost voucher:
+
+`valuation_rate = (1,000 + 50 + 50) / 10 = 110`
+
+After submit, the stock ledger row for that receipt stores the same rate as `incoming_rate` and `valuation_rate`. Later issues use that ledger rate. The batch does not hold this rate.
+
+### 4. QC sample of 3 cans of invert sugar
+
+That is not what the QC check does.
+
+Quality Inspection for a QC item happens while the GRN is still a draft. The sample size on the inspection is only a record of how many cans were looked at. It does not remove 3 from the GRN, and it does not remove 3 from putaway.
+
+If the inspection is Accepted, the full accepted quantity is received into Receiving when the GRN is submitted. Putaway then moves that full quantity. Releasing or accepting QC does not add quantity back, because nothing was taken out.
+
+If the inspection is Rejected, the GRN stays a draft. No stock was received, so there is nothing to add back.
+
+Holding 3 cans out of usable stock is Retention Stock Entry, done after the GRN is submitted and before putaway of the full lot. Those 3 move to the sample warehouse and stay there. Accepting QC does not bring them back. Bringing them back is a separate transfer from the sample warehouse to the store.
+
+### 5. Purchase return from the Store Debit Note
+
+Built. The Store Debit Note still only records. Amount remains (short + rejected) × rate. It does not change stock.
+
+**Create Purchase Return** is on the note for Accounts User, Accounts Manager, and System Manager. It drafts a Purchase Receipt with Is Return and copies the rejected lines: item, rejected quantity as a negative quantity, the note's rate, and the rejected warehouse and lot from the GRN. Submitting that receipt reduces the stock. Opening the button again opens the same draft. Short quantity is not copied, because it was never received.
+
+Accounts User and Accounts Manager can read the note. The note stores the draft on Purchase Return. The remark "From Store Debit Note …" is the fallback if that link is empty.
+
+---
+
+## Session: Gate Entry + GRN modifications (Dec 12)
+
+User asked for a set of Gate Entry and GRN edits, with two guardrails: do not hard-code roles (permission-based instead), and the QC flow changes — QC now creates the Quality Inspection from the Gate Entry directly, so store and QC work independently (no draft GRN needed first).
+
+### Gate Entry
+1. Clean print format redone in the Store Issue Receipt style (banner, stat cards, sections, GRN and QI lists, photos, signature row). File: `k95_store/store/print_format/gate_entry/gate_entry.html` + `.css` in `gate_entry.json`.
+2. **Create GRN** button kept — imports all gate data onto the Purchase Receipt.
+3. **Create QC Inspection** button added (visible on submitted, non-closed entries to anyone with Quality Inspection create permission). Pops an item picker limited to QC-required items, creates an Incoming QI carrying the gate entry, supplier, invoice number and date.
+4. New native fields on Gate Entry: `invoice_number`, `invoice_date` (allow_on_submit). They flow onto the GRN and the QI.
+
+### QC-first flow
+- `create_quality_inspection_from_gate_entry(gate_entry, item_code)` in `inbound/qc.py` — creates the QI before any GRN exists (reference_name left empty).
+- `attach_gate_quality_inspections` runs on Purchase Receipt validate — when the store creates/saves the GRN from the same gate entry, the open QI is linked to the GRN line (reference_type/name + child_row_reference set, sample size updated). The existing GRN-submit guard (`_validate_quality_inspections`) still requires an Accepted QI.
+
+### GRN (Purchase Receipt)
+1. Removed **Load Gate Entry Data** and **Copy Invoice Images** buttons (data comes via Create GRN from the gate).
+2. QC-required lines without an approved test now flag an orange dashboard comment naming the items.
+3. **Create Quality Inspection** button shows only when a QC-required line exists, and pops a dialog listing the item names that need inspection.
+4. Item picker restricted to existing items: disabled 0, purchase item, stock item.
+5. GST fix: `_purchase_tax_template` now auto-derives In-State/Out-State from supplier vs company GSTIN state codes (falls back to Supplier gst_state vs Company gst_state), sets `custom_gst_type`, and `_seed_line_item_tax_rate` writes each line's `item_tax_rate` map so the header tax rows pick up the GST and it lands in total taxes and grand total.
+6. Landed Cost Voucher: new custom fields `custom_gate_entry`, `custom_grn_total_amount`, `custom_total_amount` on LCV; `_set_lcv_links` fills them when the voucher is created. LCV is already linked to the GRN natively through `purchase_receipts.receipt_document`.
+7. Bill-vs-GRN value difference flag already existed (`custom_value_difference` / `custom_value_flag`, > ₹2) and now includes freight/unloading in the GRN value via the charge rows.
+8. Freight/Unloading options gained **IN_BILL**: supplier put freight on his own bill as a service line with GST. Treatment — GST on that line is claimed with the purchase invoice; the basic freight value still loads into stock cost via a Landed Cost Voucher created on GRN submit. Unloading borne by us (EXTRA_NOW) posts as an Actual charge row added to the bill and into stock valuation.
+9. Invoice No + Invoice Date moved to the Details tab: `_place_grn_invoice_fields` in `schema.py` reorders them right after `supplier_address`. The Store tab receipt section no longer holds them.
+
+Files touched: `schema.py`, `inbound/grn.py`, `inbound/qc.py`, `inbound/charges.py`, `inbound/grn_bridge.py`, `hooks.py`, `public/js/purchase_receipt.js`, `store/doctype/gate_entry/gate_entry.{js,json}`, `store/print_format/gate_entry/gate_entry.{html,json}`.
+
+---
+
+## Session: Audit + live test of the Gate/GRN changes (Dec 12)
+
+Full lifecycle tested on thanos.local with real documents, then cleaned up. Result: **43/43 checks passed**. The audit found 4 real bugs, all fixed and re-tested:
+
+1. **QI from gate could not be created** — `reference_type`/`reference_name` are mandatory on Quality Inspection. Fix: property setters make them optional; `K95QualityInspection.before_submit` requires the GRN reference again at submit time.
+2. **Out-State supplier got In-State template** — a stored `custom_gst_type` short-circuited GSTIN derivation. Fix: GSTIN state codes are now the source of truth; `custom_gst_type` is only a fallback when GSTINs are missing.
+3. **Print format CSS missing in render** — the JSON `modified` stamp was older than the DB row so migrate skipped it. Fix: bumped stamp, re-migrated; CSS (4326 chars) now in DB and in the render.
+4. **Dead code** — `_apply_gate_payload` removed from `purchase_receipt.js` after its only caller (Load Gate Entry Data) was removed.
+
+Test evidence (created, verified, cancelled, deleted — nothing left on the site):
+- Gate Entry GE-2026-00005 (invoice INV-AUDIT-001) → QI MAT-QA-2026-00003 created from gate with no GRN → GRN PR-26-00004 auto-imported invoice details and auto-linked the QI (sample = qty 10).
+- GST: same-state GSTIN → Input GST Intra-state (CGST 90 + SGST 90, grand 1180); other-state GSTIN → Input GST Inter-state (IGST 180, grand 1180).
+- Submit with IN_BILL freight ₹50 → LCV MAT-LCV-2026-00001 submitted, linked to GRN + gate, GRN total 1180, total with charges 1230; valuation_rate 100 → 105; Store GRN Charge CHG-00001 written.
+- Print format renders new layout with linked GRN/QI and invoice details.
+
+Static checks: JS/Python syntax clean; "Load Gate Entry Data" and "Copy Invoice Images" fully removed; new buttons permission-based, no role checks in changed server files.
+
+---
+
+## 2026-12-12 — Invoice fields to Details tab, QC submit relaxation, simple Purchase Return
+
+### Asks
+1. Shift Invoice No / Invoice Date from Store tab to Details tab.
+2. No restriction on GRN submit when material does not need QC inspection.
+3. Purchase Return: nothing mandatory, simple flow (no photos/QC/invoice rules).
+
+### Changes
+1. **Invoice fields** — verified already placed in Details tab after `supplier_address` (DB idx 98/99, `reqd=0`); user's screenshot was a stale cached page, hard refresh needed.
+2. **QC relaxation** — new `K95PurchaseReceipt(PurchaseReceipt)` in `inbound/grn.py` with no-op `validate_inspection` (native check blocked submit for items with `inspection_required_before_purchase`); registered in `hooks.py` `override_doctype_class`. K95's own `_validate_quality_inspections` still gates `custom_qc_required` items in `before_submit`.
+3. **Purchase Return simple** — all k95 server hooks already early-return for `is_return`; added matching early `if (frm.doc.is_return) return;` in `public/js/purchase_receipt.js` refresh() (skips lot comment, QC button/comment, Read Invoice, debit note, arrival rules).
+
+### Bug found & fixed
+- `_gst_state_category` in `inbound/grn.py` read `gst_state` from Supplier without `has_column` guard → OperationalError on GRN save for suppliers without GSTIN. Now guarded (same pattern as Company).
+
+### Tests (6/6 passed)
+- Non-QC GRN submits with zero Quality Inspections.
+- Item with native `inspection_required_before_purchase=1` not blocked.
+- Return PR submits with no photos/QI/invoice fields and posts correct negative stock.
+- Class override verified live (`K95PurchaseReceipt`); JS/Python syntax clean; cache cleared.
+- Test records fully cleaned up (leaked submitted PR cancelled/deleted, SLE/bin rows removed).
+
+---
+
+## 2026-12-12 (contd) — FIX: invoice fields were still in Store tab + full test suite
+
+### Root cause
+User still saw Invoice No/Date (mandatory) in the Store tab. Investigation showed:
+- `_place_grn_invoice_fields()` anchored to `supplier_address`, which lives in the **Address & Contact** tab (idx 155) — wrong target — and had never actually run on this DB, so the custom fields kept their original `insert_after` chain inside the Store tab Receipt section (idx 97/98).
+- Red asterisks in the user's screenshot were stale browser cache — `reqd=0` in DB since the previous session (only Property Setter is supplier reqd=0; JS also toggles reqd off).
+
+### Fix (`schema.py`)
+- `custom_invoice_number.insert_after` → `supplier_delivery_note` (Details tab, left column, where native bill fields sit).
+- `custom_arrival_type.insert_after` re-anchored to `custom_gate_entry` (was chained to `custom_invoice_date`, would have been dragged into Details).
+- `_place_grn_invoice_fields()` anchor: `supplier_address` → `supplier_delivery_note`; docstring/comment corrected.
+- Ran `schema.ensure_custom_fields()` live; verified meta: Supplier Delivery Note(8) → Invoice No(9) → Invoice Date(10), Store tab now starts at Gate Entry → Arrival. Cache cleared.
+
+### Full test suite — 29/29 passed
+- **Layout (A1-A6):** invoice fields render on Details tab right after Supplier Delivery Note, before Store tab; Store tab clean; nothing mandatory (incl. PO Number).
+- **Invoice optional (B1-B4):** GRN saves + submits with no invoice no/date; with values it persists and Invoice No auto-syncs to Supplier Delivery Note.
+- **Gate flow (C1-C3):** Gate Entry (Invoice arrival) → Create GRN carries invoice no/date + arrival type.
+- **QC matrix (D1-D7):** non-QC item submits with zero QI; native-flag item not blocked; QC-required item blocked without QI (stays draft); Rejected QI blocks; Accepted QI submits and stamps `quality_inspection` on the row.
+- **GST (E1-E3):** same-state GSTIN (06…) → Intra-state CGST+SGST; other-state (29…) → Inter-state IGST; no GSTIN saves without crash (regression for the `gst_state` fix).
+- **Purchase Return (F1-F4):** submits with no photos/QI/invoice/PO; posts -2 stock; QC-required item returns without QI; return against a submitted GRN works.
+- **Source gate (G1-G2):** PO arrival without PO/bypass blocked; No-PO bypass + reason submits.
+- Test data fully cleaned (3 cancelled PR leftovers force-deleted with their SLE rows).

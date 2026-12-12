@@ -38,6 +38,13 @@ if (!window.__k95_gate_entry_form) {
 				) {
 					frm.page.set_primary_action(__("Create GRN"), () => _create_grn(frm));
 				}
+				if (
+					frm.doc.docstatus === 1 &&
+					frm.doc.status !== "CLOSED" &&
+					frappe.perm.has_perm("Quality Inspection", 0, "create")
+				) {
+					frm.add_custom_button(__("Create QC Inspection"), () => _create_qc(frm));
+				}
 			}
 			if (EDIT_ROLES.some((role) => frappe.user.has_role(role))) {
 				_bind_upload(frm, "vehicle_photo", true);
@@ -136,6 +143,63 @@ if (!window.__k95_gate_entry_form) {
 			});
 		},
 	});
+
+	function _create_qc(frm) {
+		frappe.db
+			.get_list("Item", {
+				filters: {
+					custom_qc_required: 1,
+					disabled: 0,
+				},
+				fields: ["name", "item_name"],
+				limit: 500,
+			})
+			.then((items) => {
+				if (!items || !items.length) {
+					frappe.msgprint(__("No item is marked QC Required."));
+					return;
+				}
+				const dialog = new frappe.ui.Dialog({
+					title: __("Create Quality Inspection"),
+					fields: [
+						{
+							fieldname: "item_code",
+							fieldtype: "Link",
+							label: __("Item"),
+							options: "Item",
+							reqd: 1,
+							get_query() {
+								return {
+									filters: {
+										name: ["in", items.map((item) => item.name)],
+									},
+								};
+							},
+						},
+					],
+					primary_action_label: __("Create"),
+					primary_action(values) {
+						frappe.call({
+							method: "k95_store.inbound.qc.create_quality_inspection_from_gate_entry",
+							args: {
+								gate_entry: frm.doc.name,
+								item_code: values.item_code,
+							},
+							freeze: true,
+							freeze_message: __("Creating the Quality Inspection"),
+							callback(r) {
+								if (!r.message || !r.message.name) {
+									return;
+								}
+								dialog.hide();
+								frappe.set_route("Form", "Quality Inspection", r.message.name);
+							},
+						});
+					},
+				});
+				dialog.show();
+			});
+	}
 
 	function _create_grn(frm) {
 		frappe.call({

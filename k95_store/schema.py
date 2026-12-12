@@ -208,6 +208,22 @@ def ensure_custom_fields():
 				in_standard_filter=1,
 				insert_after="custom_receipt_section",
 			),
+			# Invoice No and Invoice Date live on the Details tab (after Supplier Delivery Note).
+			_field(
+				"custom_invoice_number",
+				"Invoice No",
+				"Data",
+				in_standard_filter=1,
+				allow_on_submit=1,
+				insert_after="supplier_delivery_note",
+			),
+			_field(
+				"custom_invoice_date",
+				"Invoice Date",
+				"Date",
+				allow_on_submit=1,
+				insert_after="custom_invoice_number",
+			),
 			_field(
 				"custom_arrival_type",
 				"Arrival",
@@ -217,24 +233,7 @@ def ensure_custom_fields():
 				in_standard_filter=1,
 				insert_after="custom_gate_entry",
 			),
-			_field(
-				"custom_invoice_number",
-				"Invoice No",
-				"Data",
-				in_standard_filter=1,
-				allow_on_submit=1,
-				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
-				insert_after="custom_arrival_type",
-			),
-			_field(
-				"custom_invoice_date",
-				"Invoice Date",
-				"Date",
-				allow_on_submit=1,
-				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
-				insert_after="custom_invoice_number",
-			),
-			_field("custom_col_receipt", "", "Column Break", insert_after="custom_invoice_date"),
+			_field("custom_col_receipt", "", "Column Break", insert_after="custom_arrival_type"),
 			_field(
 				"custom_typed_po_number",
 				"PO Number",
@@ -454,7 +453,7 @@ def ensure_custom_fields():
 				"custom_freight_option",
 				"Freight",
 				"Select",
-				options="NONE\nEXTRA_NOW\nEXTRA_LATER",
+				options="NONE\nEXTRA_NOW\nEXTRA_LATER\nIN_BILL",
 				default="NONE",
 				insert_after="custom_charges_section",
 			),
@@ -470,7 +469,7 @@ def ensure_custom_fields():
 				"custom_unloading_option",
 				"Unloading",
 				"Select",
-				options="NONE\nEXTRA_NOW\nEXTRA_LATER",
+				options="NONE\nEXTRA_NOW\nEXTRA_LATER\nIN_BILL",
 				default="NONE",
 				insert_after="custom_col_charges",
 			),
@@ -677,13 +676,69 @@ def ensure_custom_fields():
 				in_standard_filter=1,
 				allow_on_submit=1,
 			),
+			_field(
+				"custom_supplier",
+				"Supplier",
+				"Link",
+				options="Supplier",
+				allow_on_submit=1,
+				in_standard_filter=1,
+				insert_after="custom_gate_entry",
+			),
+			_field(
+				"custom_invoice_number",
+				"Invoice No",
+				"Data",
+				allow_on_submit=1,
+				insert_after="custom_supplier",
+			),
+			_field(
+				"custom_invoice_date",
+				"Invoice Date",
+				"Date",
+				allow_on_submit=1,
+				insert_after="custom_invoice_number",
+			),
+		],
+		"Landed Cost Voucher": [
+			_field(
+				"custom_gate_entry",
+				"Gate Entry",
+				"Link",
+				options="Gate Entry",
+				allow_on_submit=1,
+				insert_after="purchase_receipts",
+			),
+			_field(
+				"custom_grn_total_amount",
+				"GRN Total",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_gate_entry",
+			),
+			_field(
+				"custom_total_amount",
+				"Total with Charges",
+				"Currency",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_grn_total_amount",
+			),
 		],
 	}
 
 	create_custom_fields(custom_fields, ignore_validate=True, update=True)
 	_drop_purchase_receipt_bypass_fields()
 	_demote_receiving_photos_tab()
-	_order_purchase_receipt_fields([df["fieldname"] for df in custom_fields["Purchase Receipt"]])
+	_order_purchase_receipt_fields(
+		[
+			df["fieldname"]
+			for df in custom_fields["Purchase Receipt"]
+			if df["fieldname"] not in ("custom_invoice_number", "custom_invoice_date")
+		]
+	)
+	_place_grn_invoice_fields()
 	_place_item_grid()
 
 
@@ -743,6 +798,56 @@ def _order_purchase_receipt_fields(fieldnames):
 		if fieldname not in fieldnames:
 			sequence.append(("Custom Field", custom_name))
 	for idx, (doctype, name) in enumerate(sequence, start=1):
+		frappe.db.set_value(doctype, name, "idx", idx, update_modified=False)
+	frappe.clear_cache(doctype="Purchase Receipt")
+
+
+def _place_grn_invoice_fields():
+	"""Invoice No and Invoice Date sit on the Details tab, right after Supplier Delivery Note."""
+	customs = {
+		row.fieldname: row.name
+		for row in frappe.get_all(
+			"Custom Field",
+			filters={"dt": "Purchase Receipt"},
+			fields=["name", "fieldname"],
+		)
+	}
+	invoice_number = customs.get("custom_invoice_number")
+	invoice_date = customs.get("custom_invoice_date")
+	if not invoice_number or not invoice_date:
+		return
+	anchor = frappe.db.get_value(
+		"DocField", {"parent": "Purchase Receipt", "fieldname": "supplier_delivery_note"}, "name"
+	)
+	if not anchor:
+		return
+
+	sequence = []
+	for row in frappe.get_all(
+		"DocField",
+		filters={"parent": "Purchase Receipt"},
+		fields=["name", "fieldname"],
+		order_by="idx asc",
+	):
+		if row.name == anchor:
+			sequence.extend(
+				[
+					("DocField", anchor),
+					("Custom Field", invoice_number),
+					("Custom Field", invoice_date),
+				]
+			)
+			continue
+		sequence.append(("DocField", row.name))
+	for fieldname, custom_name in customs.items():
+		if fieldname not in ("custom_invoice_number", "custom_invoice_date"):
+			sequence.append(("Custom Field", custom_name))
+	final = []
+	for pair in sequence:
+		if pair in final:
+			continue
+		final.append(pair)
+	for idx, (doctype, name) in enumerate(final, start=1):
 		frappe.db.set_value(doctype, name, "idx", idx, update_modified=False)
 	frappe.clear_cache(doctype="Purchase Receipt")
 
@@ -1038,6 +1143,25 @@ def ensure_property_setters():
 			"property": "label",
 			"property_type": "Data",
 			"value": "Disc Amt",
+		},
+		# QC-first flow: a Quality Inspection can start at the gate before any GRN
+		# exists, so the reference cannot be mandatory. K95QualityInspection
+		# enforces it again at submit.
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Quality Inspection",
+			"field_name": "reference_type",
+			"property": "reqd",
+			"property_type": "Check",
+			"value": "0",
+		},
+		{
+			"doctype_or_field": "DocField",
+			"doc_type": "Quality Inspection",
+			"field_name": "reference_name",
+			"property": "reqd",
+			"property_type": "Check",
+			"value": "0",
 		},
 	]
 	for data in setters:

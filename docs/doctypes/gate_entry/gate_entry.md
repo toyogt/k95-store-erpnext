@@ -18,7 +18,7 @@ It becomes CLOSED in either of these ways:
 - A non-return GRN linked to this gate is submitted. No reason is stored.
 - After the gate is submitted, Actions → **Mark Closed**. Store Manager or System Manager only. A reason is required and is saved in Close Reason.
 
-Workflow states are separate from Status. Workflow is Draft → Pending Verification → Submitted, and from Submitted the actions are Mark Closed and Cancel.
+Workflow states are separate from Status. Workflow is Draft → Pending Verification → Submitted, and from Submitted the actions are Mark Closed and Cancel. What each action is for is in [Purchase, gate, and asset workflows](../../purchase_gate_workflows.md).
 
 | Workflow state | Document state |
 |---|---|

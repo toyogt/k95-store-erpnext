@@ -220,6 +220,14 @@ def _new_receipt(gate):
 	pr.custom_gate_entry = gate.name
 	pr.custom_arrival_type = gate.arrival_type or "PO"
 	pr.custom_typed_po_number = gate.po_number or gate.purchase_order
+	if gate.get("invoice_number") and pr.meta.has_field("custom_invoice_number"):
+		pr.custom_invoice_number = gate.invoice_number
+		if pr.meta.has_field("bill_no") and not pr.get("bill_no"):
+			pr.bill_no = gate.invoice_number
+	if gate.get("invoice_date") and pr.meta.has_field("custom_invoice_date"):
+		pr.custom_invoice_date = gate.invoice_date
+		if pr.meta.has_field("bill_date") and not pr.get("bill_date"):
+			pr.bill_date = gate.invoice_date
 	_apply_receiving_warehouse(pr)
 	if not pr.company:
 		pr.company = _company()

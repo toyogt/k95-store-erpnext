@@ -8,7 +8,11 @@ Each document has its own folder:
 
 Child tables are documented with the parent and also have a short file so the folder list matches the DocTypes.
 
-Last updated: 22 Nov 2026.
+Last updated: 12 Dec 2026.
+
+The purchase-side buttons and the gate actions are written up in [Purchase, gate, and asset workflows](purchase_gate_workflows.md).
+
+The discussion that produced those notes is kept in [Chat log](chat_log.md), so the decisions survive if the chat is lost.
 
 Read [Do's](dos.md) before changing a posted document or a rule another document already uses.
 

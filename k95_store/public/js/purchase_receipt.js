@@ -11,6 +11,17 @@ frappe.ui.form.on("Purchase Receipt", {
 	refresh(frm) {
 		frm.dashboard.clear_comment();
 		_compact_text(frm);
+		frm.set_query("item_code", "items", () => ({
+			filters: {
+				disabled: 0,
+				is_purchase_item: 1,
+				is_stock_item: 1,
+			},
+		}));
+		if (frm.doc.is_return) {
+			// Purchase return stays simple: no lot/QC/invoice helpers.
+			return;
+		}
 		if (frm.doc.docstatus === 0) {
 			frm.dashboard.add_comment(
 				__(
@@ -37,23 +48,29 @@ frappe.ui.form.on("Purchase Receipt", {
 		}));
 		_apply_arrival_rules(frm);
 		if (frm.doc.docstatus === 0) {
-			const needsQc = (frm.doc.items || []).some(
-				(row) => row.custom_qc_required && !row.custom_is_reject_line
+			const qcItems = (frm.doc.items || []).filter(
+				(row) => row.custom_qc_required && !row.custom_is_reject_line && row.item_code
 			);
-			if (needsQc) {
+			const pendingQc = qcItems.filter(
+				(row) => !row.quality_inspection || !row.custom_qc_approved
+			);
+			if (qcItems.length && pendingQc.length) {
 				frm.dashboard.add_comment(
 					__(
-						"A QC item needs an Accepted Quality Inspection. Use Store → Create Quality Inspection, then Accept and Submit the QI."
+						"Quality test is required for {0}. Accept and submit the Quality Inspection before submitting this GRN.",
+						[pendingQc.map((row) => row.item_name || row.item_code).join(", ")]
 					),
 					"orange",
 					true
 				);
 			}
-			frm.add_custom_button(__("Load Gate Entry Data"), () => _pull_gate_entry(frm), __("Store"));
-			frm.add_custom_button(__("Copy Invoice Images"), () => _copy_invoice_images(frm), __("Store"));
 			frm.add_custom_button(__("Read Invoice"), () => _read_invoice(frm), __("Store"));
-			if (!frm.is_new() && needsQc) {
-				frm.add_custom_button(__("Create Quality Inspection"), () => _create_quality_inspections(frm), __("Store"));
+			if (!frm.is_new() && qcItems.length) {
+				frm.add_custom_button(
+					__("Create Quality Inspection"),
+					() => _show_qc_popup(frm, qcItems),
+					__("Store")
+				);
 			}
 			_bind_invoice_upload(frm);
 		}
@@ -305,6 +322,39 @@ function _sync_discount(frm, cdt, cdn) {
 	_recalc_line(frm, cdt, cdn);
 }
 
+function _show_qc_popup(frm, qcItems) {
+	const lines = qcItems
+		.map(
+			(row) =>
+				`<div style="padding:6px 10px;border-bottom:1px solid var(--border-color,#eee);display:flex;justify-content:space-between;gap:12px;">
+					<span><b>${frappe.utils.escape_html(row.item_name || row.item_code)}</b>
+					<span class="text-muted"> · ${frappe.utils.escape_html(row.item_code)}</span></span>
+					<span class="text-muted">${row.quality_inspection ? __("Inspection linked") : __("No inspection yet")}</span>
+				</div>`
+		)
+		.join("");
+	const dialog = new frappe.ui.Dialog({
+		title: __("Quality Inspection required"),
+		fields: [
+			{
+				fieldname: "items_html",
+				fieldtype: "HTML",
+				options:
+					`<p class="text-muted" style="margin-bottom:6px;">` +
+					__("These items on this GRN need a Quality Inspection:") +
+					`</p>` +
+					lines,
+			},
+		],
+		primary_action_label: __("Create Quality Inspection"),
+		primary_action() {
+			dialog.hide();
+			_create_quality_inspections(frm);
+		},
+	});
+	dialog.show();
+}
+
 function _create_quality_inspections(frm) {
 	if (frm.is_new()) {
 		frappe.msgprint(__("Save the GRN first."));
@@ -332,69 +382,6 @@ function _create_quality_inspections(frm) {
 					frappe.set_route("List", "Quality Inspection");
 				}
 			});
-		},
-	});
-}
-
-function _pull_gate_entry(frm) {
-	if (!frm.doc.custom_gate_entry) {
-		frappe.msgprint(__("Link a Gate Entry first."));
-		return;
-	}
-	frappe.call({
-		method: "k95_store.inbound.grn_bridge.gate_entry_for_receipt",
-		args: { gate_entry: frm.doc.custom_gate_entry },
-		freeze: true,
-		callback(r) {
-			if (!r.message) {
-				return;
-			}
-			_apply_gate_payload(frm, r.message);
-		},
-	});
-}
-
-async function _apply_gate_payload(frm, data) {
-	if (data.supplier && !frm.doc.supplier) {
-		await frm.set_value("supplier", data.supplier);
-	}
-	if (data.arrival_type && !frm.doc.custom_arrival_type) {
-		await frm.set_value("custom_arrival_type", data.arrival_type);
-	}
-	if (data.po_number && !frm.doc.custom_typed_po_number) {
-		await frm.set_value("custom_typed_po_number", data.po_number);
-	}
-	_add_invoice_images(frm, data.images || [], "Gate Entry");
-	if (!(data.items || []).length) {
-		frappe.msgprint(
-			__(
-				"This gate entry has no Purchase Order items to copy. Upload the invoice and use Read Invoice, or add the lines yourself."
-			)
-		);
-		return;
-	}
-	for (const item of data.items) {
-		await _append_item(frm, item);
-	}
-	frm.dirty();
-}
-
-function _copy_invoice_images(frm) {
-	if (!frm.doc.custom_gate_entry) {
-		frappe.msgprint(__("Link a Gate Entry first."));
-		return;
-	}
-	frappe.call({
-		method: "k95_store.inbound.grn_bridge.gate_entry_for_receipt",
-		args: { gate_entry: frm.doc.custom_gate_entry },
-		callback(r) {
-			const images = (r.message && r.message.images) || [];
-			if (!images.length) {
-				frappe.msgprint(__("This gate entry has no invoice image."));
-				return;
-			}
-			_add_invoice_images(frm, images, "Gate Entry");
-			frm.dirty();
 		},
 	});
 }

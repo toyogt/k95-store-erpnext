@@ -13,6 +13,19 @@ from k95_store.stock.utils import (
 )
 
 
+from erpnext.stock.doctype.purchase_receipt.purchase_receipt import PurchaseReceipt
+
+
+class K95PurchaseReceipt(PurchaseReceipt):
+	"""QC gating is driven by Item.custom_qc_required, enforced by
+	_validate_quality_inspections at submit. The native
+	"Inspection Required before Purchase" flag never blocks a GRN here,
+	and purchase returns stay free of every inspection check."""
+
+	def validate_inspection(self):
+		return
+
+
 def before_validate_purchase_receipt(doc, method=None):
 	if doc.is_return:
 		return
@@ -510,30 +523,83 @@ def _apply_purchase_tax(doc):
 		template_name = _line_item_tax_template(doc, row)
 		if template_name:
 			row.item_tax_template = template_name
+			gst_rate = flt(frappe.db.get_value("Item Tax Template", template_name, "gst_rate"))
 			if not flt(row.custom_gst_rate):
-				row.custom_gst_rate = flt(
-					frappe.db.get_value("Item Tax Template", template_name, "gst_rate")
-				)
+				row.custom_gst_rate = gst_rate
+			# A single line GST rate cannot sit on the header tax row, or ERPNext
+			# skips the item tax map and the GST never reaches the totals.
+			_seed_line_item_tax_rate(doc, row, gst_rate)
 	_apply_freight_on_taxes(doc)
+
+
+def _seed_line_item_tax_rate(doc, row, gst_rate):
+	"""Map each tax account on this line so the header GST rows pick the amount up."""
+	if not gst_rate:
+		return
+	rates = frappe.parse_json(row.get("item_tax_rate") or "{}") or {}
+	for tax in doc.taxes or []:
+		if not tax.account_head or tax.charge_type == "Actual":
+			continue
+		if tax.account_head not in rates:
+			head = tax.account_head.upper()
+			if "IGST" in head:
+				rates[tax.account_head] = gst_rate
+			elif "CGST" in head or "SGST" in head:
+				rates[tax.account_head] = gst_rate / 2
+			else:
+				rates[tax.account_head] = gst_rate
+	if rates:
+		row.item_tax_rate = frappe.as_json(rates)
 
 
 def _purchase_tax_template(doc):
 	if not doc.company:
 		return None
-	gst_type = doc.get("custom_gst_type") or ""
-	if gst_type == "IGST":
-		category = "Out-State"
-	elif gst_type == "CGST/SGST":
-		category = "In-State"
-	elif doc.get("taxes_and_charges") and "Intra" in doc.taxes_and_charges:
-		category = "In-State"
-	else:
-		category = "Out-State"
+	# GSTINs are the source of truth. custom_gst_type is only a fallback hint.
+	category = _gst_state_category(doc)
+	if not category:
+		gst_type = doc.get("custom_gst_type") or ""
+		if gst_type == "IGST":
+			category = "Out-State"
+		elif gst_type == "CGST/SGST":
+			category = "In-State"
+		else:
+			category = "In-State" if "Intra" in (doc.get("taxes_and_charges") or "") else "Out-State"
+	doc.custom_gst_type = "IGST" if category == "Out-State" else "CGST/SGST"
 	return frappe.db.get_value(
 		"Purchase Taxes and Charges Template",
 		{"company": doc.company, "tax_category": category, "disabled": 0},
 		"name",
 	)
+
+
+def _gst_state_category(doc):
+	"""In-State when supplier and company GSTIN state codes match, else Out-State."""
+	supplier_state = _gstin_state_code(doc.get("supplier_gstin"))
+	company_state = None
+	if doc.get("company_gstin"):
+		company_state = _gstin_state_code(doc.company_gstin)
+	elif doc.meta.has_field("company"):
+		company_state = _gstin_state_code(
+			frappe.db.get_value("Company", doc.company, "gstin") if doc.company else None
+		)
+	if supplier_state and company_state:
+		return "In-State" if supplier_state == company_state else "Out-State"
+	# Fall back to the supplier's registered state against the company's GST state.
+	if doc.supplier and frappe.db.has_column("Supplier", "gst_state"):
+		supplier_state_name = frappe.db.get_value("Supplier", doc.supplier, "gst_state") or None
+		if supplier_state_name and frappe.db.has_column("Company", "gst_state"):
+			company_state_name = frappe.db.get_value("Company", doc.company, "gst_state")
+			if company_state_name:
+				return "In-State" if supplier_state_name == company_state_name else "Out-State"
+	return None
+
+
+def _gstin_state_code(gstin):
+	gstin = (gstin or "").strip()
+	if len(gstin) >= 2 and gstin[:2].isdigit():
+		return gstin[:2]
+	return None
 
 
 def _line_item_tax_template(doc, row):
@@ -590,6 +656,10 @@ def _apply_freight_on_taxes(doc):
 				"account_head": account,
 				"description": description,
 				"tax_amount": amount,
+				# Unloading we bear is a cost of the goods: it loads into stock value.
+				# Freight on a supplier bill also carries into stock via the Landed
+				# Cost Voucher; an on-bill charge here only settles the supplier bill.
+				"add_deduct_tax": "Add",
 			},
 		)
 

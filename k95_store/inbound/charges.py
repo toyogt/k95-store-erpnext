@@ -17,6 +17,12 @@ def create_landed_cost_if_needed(purchase_receipt):
 		now_charges.append(("FREIGHT", freight))
 	if unloading_option == "EXTRA_NOW" and unloading:
 		now_charges.append(("UNLOADING", unloading))
+	# Freight the supplier put on his own bill (as a service line, with GST) is
+	# paid through the bill; we still load its basic value into stock cost here.
+	if freight_option == "IN_BILL" and freight:
+		now_charges.append(("FREIGHT", freight))
+	if unloading_option == "IN_BILL" and unloading:
+		now_charges.append(("UNLOADING", unloading))
 	if not now_charges:
 		return
 
@@ -44,6 +50,7 @@ def create_landed_cost_if_needed(purchase_receipt):
 			},
 		)
 	lcv.get_items_from_purchase_receipts()
+	_set_lcv_links(lcv, purchase_receipt)
 	lcv.insert(ignore_permissions=True)
 	lcv.submit()
 	for charge_type, amount in now_charges:
@@ -68,9 +75,21 @@ def post_later_charge(grn, charge_type, amount, party_name=None, bilty_number=No
 	)
 	lcv.append("taxes", {"description": charge_type.title(), "expense_account": account, "amount": amount})
 	lcv.get_items_from_purchase_receipts()
+	_set_lcv_links(lcv, pr)
 	lcv.insert(ignore_permissions=True)
 	lcv.submit()
 	return _write_charge_row(pr, charge_type, amount, "POST_GRN", "PENDING", party_name, bilty_number)
+
+
+def _set_lcv_links(lcv, purchase_receipt):
+	"""Tie the voucher back to the gate and keep the GRN + total visible on it."""
+	if lcv.meta.has_field("custom_gate_entry") and purchase_receipt.get("custom_gate_entry"):
+		lcv.custom_gate_entry = purchase_receipt.custom_gate_entry
+	total = sum(flt(tax.amount) for tax in lcv.taxes)
+	if lcv.meta.has_field("custom_grn_total_amount"):
+		lcv.custom_grn_total_amount = flt(purchase_receipt.grand_total)
+	if lcv.meta.has_field("custom_total_amount"):
+		lcv.custom_total_amount = flt(purchase_receipt.grand_total) + total
 
 
 def _write_pending_charge(purchase_receipt, charge_type, amount, option):

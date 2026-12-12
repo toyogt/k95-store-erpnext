@@ -238,8 +238,120 @@ def create_damage_report(
 	return doc
 
 
+@frappe.whitelist()
+def create_quality_inspection_from_gate_entry(gate_entry, item_code):
+	"""QC team starts the inspection at the gate, before any GRN draft exists.
+
+	The QI carries the gate entry, supplier and invoice details; when the store
+	creates the GRN from the same gate entry, the receipt picks this QI up.
+	"""
+	frappe.has_permission("Quality Inspection", "create", throw=True)
+	gate = frappe.get_doc("Gate Entry", gate_entry)
+	gate.check_permission("read")
+	if gate.docstatus != 1:
+		frappe.throw(_("Submit the gate entry before creating a Quality Inspection."))
+	if gate.status == "CLOSED":
+		frappe.throw(_("This gate entry is closed."))
+	if not _item_needs_qc(item_code):
+		frappe.throw(_("Item {0} is not marked QC Required.").format(item_code))
+
+	existing = frappe.get_all(
+		"Quality Inspection",
+		filters={
+			"custom_gate_entry": gate.name,
+			"item_code": item_code,
+			"docstatus": ["<", 2],
+		},
+		pluck="name",
+		order_by="modified desc",
+		limit=1,
+	)
+	if existing:
+		return {"name": existing[0], "created": False}
+
+	qi = frappe.get_doc(
+		{
+			"doctype": "Quality Inspection",
+			"inspection_type": "Incoming",
+			"manual_inspection": 1,
+			"inspected_by": frappe.session.user,
+			"item_code": item_code,
+			"description": frappe.db.get_value("Item", item_code, "item_name") or item_code,
+			"sample_size": 1,
+			"company": frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company"),
+		}
+	)
+	if qi.meta.has_field("custom_gate_entry"):
+		qi.custom_gate_entry = gate.name
+	if qi.meta.has_field("custom_supplier") and gate.supplier:
+		qi.custom_supplier = gate.supplier
+	if qi.meta.has_field("custom_invoice_number") and gate.get("invoice_number"):
+		qi.custom_invoice_number = gate.invoice_number
+	if qi.meta.has_field("custom_invoice_date") and gate.get("invoice_date"):
+		qi.custom_invoice_date = gate.invoice_date
+	qi.insert(ignore_permissions=True)
+	frappe.db.commit()
+	return {"name": qi.name, "created": True}
+
+
+@frappe.whitelist()
+def attach_gate_quality_inspections(doc, method=None):
+	"""Pick up QIs the QC team started from the gate entry for items on this GRN."""
+	if doc.doctype != "Purchase Receipt" or doc.is_return or not doc.get("custom_gate_entry"):
+		return
+	qis = frappe.get_all(
+		"Quality Inspection",
+		filters={
+			"custom_gate_entry": doc.custom_gate_entry,
+			"docstatus": ["<", 2],
+			"reference_name": ["is", "not set"],
+		},
+		fields=["name", "item_code"],
+	)
+	if not qis:
+		return
+	by_item = {}
+	for qi in qis:
+		by_item.setdefault(qi.item_code, []).append(qi.name)
+	changed = False
+	for row in doc.items:
+		if row.quality_inspection or not row.item_code:
+			continue
+		match = (by_item.get(row.item_code) or []).pop(0) if by_item.get(row.item_code) else None
+		if not match:
+			continue
+		row.quality_inspection = match
+		frappe.db.set_value(
+			"Quality Inspection",
+			match,
+			{
+				"reference_type": "Purchase Receipt",
+				"reference_name": doc.name,
+				"child_row_reference": row.name,
+				"sample_size": flt(row.qty) or 1,
+			},
+		)
+		changed = True
+	if changed:
+		frappe.msgprint(
+			_("Linked Quality Inspection(s) started from gate entry {0}.").format(doc.custom_gate_entry),
+			indicator="blue",
+			alert=True,
+		)
+
+
 class K95QualityInspection(QualityInspection):
 	"""A store QC item can have a Quality Inspection before the GRN is submitted."""
+
+	def before_submit(self):
+		super().before_submit()
+		if not (self.reference_type and self.reference_name):
+			frappe.throw(
+				_(
+					"Link this Quality Inspection to the GRN (Reference Type and Reference Name) before submitting. It stays linked to the gate entry for trace."
+				),
+				title=_("GRN reference required"),
+			)
 
 	def validate_inspection_required(self):
 		if (

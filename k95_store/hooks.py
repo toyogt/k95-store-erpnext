@@ -22,6 +22,7 @@ after_migrate = "k95_store.setup.after_migrate"
 
 override_doctype_class = {
 	"Quality Inspection": "k95_store.inbound.qc.K95QualityInspection",
+	"Purchase Receipt": "k95_store.inbound.grn.K95PurchaseReceipt",
 }
 
 doc_events = {
@@ -31,7 +32,10 @@ doc_events = {
 	},
 	"Purchase Receipt": {
 		"before_validate": "k95_store.inbound.grn.before_validate_purchase_receipt",
-		"validate": "k95_store.inbound.grn.validate_purchase_receipt",
+		"validate": [
+			"k95_store.inbound.grn.validate_purchase_receipt",
+			"k95_store.inbound.qc.attach_gate_quality_inspections",
+		],
 		"before_submit": "k95_store.inbound.grn.before_submit_purchase_receipt",
 		"on_submit": "k95_store.inbound.grn.on_submit_purchase_receipt",
 		"on_cancel": "k95_store.inbound.grn.on_cancel_purchase_receipt",
