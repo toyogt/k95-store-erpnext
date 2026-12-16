@@ -21,7 +21,7 @@ class _BadModel(Exception):
 	pass
 
 
-PROMPT = """Read the supplier invoice or bill image. Return only JSON with this shape:
+PROMPT = """Read every page of this supplier invoice or bill. The images are consecutive pages of one document, in order. Merge the lines from all pages into one items list. Do not stop after the first page. Header fields may appear only on the first page. Return only JSON with this shape:
 {
   "supplier_name": "",
   "gstin": "",
@@ -69,7 +69,7 @@ def read_invoice(gate_entry=None, file_urls=None, current_supplier=None):
 			_("Add an invoice image on the gate entry or on this GRN first."),
 			title=_("No invoice image"),
 		)
-	parsed = _generate(urls[:6])
+	parsed = _generate(urls)
 	return _match(parsed, current_supplier=current_supplier)
 
 
@@ -180,7 +180,7 @@ def _call_gemini(model, api_key, urls):
 				"contents": [{"parts": parts}],
 				"generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
 			},
-			timeout=90,
+			timeout=min(240, 40 + 20 * max(len(urls), 1)),
 		)
 	except requests.Timeout:
 		raise _Temporary(_("The model took too long to answer."))
@@ -604,15 +604,26 @@ def _file_bytes(file_url):
 		raise _BadModel(_("An invoice image could not be opened."))
 	content = frappe.get_doc("File", file_name).get_content()
 	lower = file_url.lower().split("?")[0]
-	if lower.endswith(".png"):
-		mime = "image/png"
-	elif lower.endswith(".webp"):
-		mime = "image/webp"
-	elif lower.endswith(".pdf"):
-		mime = "application/pdf"
-	else:
-		mime = "image/jpeg"
-	return content, mime
+	if lower.endswith(".pdf"):
+		return content, "application/pdf"
+	return _shrink_for_model(content)
+
+
+def _shrink_for_model(content):
+	"""Shrink each page so a long invoice still fits in one Gemini request."""
+	try:
+		from io import BytesIO
+
+		from PIL import Image
+
+		image = Image.open(BytesIO(content))
+		image = image.convert("RGB")
+		image.thumbnail((1600, 1600))
+		out = BytesIO()
+		image.save(out, format="JPEG", quality=70, optimize=True)
+		return out.getvalue(), "image/jpeg"
+	except Exception:
+		return content, "image/jpeg"
 
 
 def _remember(name, status, message):

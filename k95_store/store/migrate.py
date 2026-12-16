@@ -8,6 +8,28 @@ SNAPSHOT = "gate_entry_photo_migration.json"
 PHOTO_FIELDS = ("vehicle_photo", "invoice_photo", "material_photo")
 
 
+def rename_store_debit_note():
+	"""Store Debit Note is now Purchase Return Request. Existing names such as SDN-2026-00001 stay."""
+	_rename_doctype("Store Debit Note Item", "Purchase Return Request Item")
+	_rename_doctype("Store Debit Note", "Purchase Return Request")
+
+
+def _rename_doctype(old, new):
+	if not frappe.db.exists("DocType", old) or frappe.db.exists("DocType", new):
+		return
+	from frappe.model.rename_doc import rename_doc
+
+	rename_doc(
+		doctype="DocType",
+		old=old,
+		new=new,
+		force=True,
+		ignore_permissions=True,
+		show_alert=False,
+	)
+	frappe.db.commit()
+
+
 def snapshot_gate_photos():
 	"""Keep single-attach photo paths before those columns become child tables."""
 	if not frappe.db.table_exists("Gate Entry"):

@@ -244,3 +244,240 @@ User still saw Invoice No/Date (mandatory) in the Store tab. Investigation showe
 - **Purchase Return (F1-F4):** submits with no photos/QI/invoice/PO; posts -2 stock; QC-required item returns without QI; return against a submitted GRN works.
 - **Source gate (G1-G2):** PO arrival without PO/bypass blocked; No-PO bypass + reason submits.
 - Test data fully cleaned (3 cancelled PR leftovers force-deleted with their SLE rows).
+
+---
+
+## 2026-12-12 (contd) — Pushed to GitHub + merged with remote Dec 9 work
+
+### Push
+- Committed all session work as `e1a3267 "Store - GE-GRN"` and pushed to https://github.com/toyogt/k95-store-erpnext (main).
+- Remote had `4833b3d "Store Gate-GRN-PUT-BATch"` (Dec 9, other machine). Rebased onto it; only `schema.py` conflicted — remote still had the OLD duplicate invoice-field block (Store tab + mandatory_depends_on). Kept ours (Details tab, optional).
+
+### Merged-design notes (from the remote commit, kept)
+- `_validate_arrival_papers` at submit: non-LOCAL arrivals need typed PO Number + Invoice No + Invoice Date (LOCAL stays fully optional).
+- PO arrival needs linked PO lines (typed PO alone rejected); `custom_po_bypass` deprecated (no longer referenced server-side).
+- `_attach_gate_files` in grn_bridge copies gate photos to the GRN — raises FileNotFoundError if a photo file is missing on disk (edge case to harden later).
+
+### Re-tested on merged code — 30/30 passed
+Same 29 checks + G2 updated (real linked PO + papers) and G3 added (typed PO alone blocked). All test data cleaned up.
+
+---
+
+## 2026-12-12 (contd) — Q&A: "Title" field on GRN Details tab
+
+User saw an empty editable **Title** field at the top of the GRN Details tab (screenshot of PR-26-00020, since deleted by user at 17:02). Findings:
+- `title` is a standard ERPNext DocField: the doctype's `title_field` (display title in header + link cards), default `{supplier_name}`, `no_copy`, `print_hide`, and **`hidden: 1`** — never meant to be seen or edited.
+- Desk-served meta confirmed hidden=1; no property setters/client scripts touch it. The visible input was stale browser cache from a long-open tab. Hard refresh removes it.
+- Live PRs verified: title auto-fills with supplier name (PR-26-00001..3).
+
+---
+
+## Server details (kept for reference — updated 2026-12-12)
+
+VPS from the 24 Aug 2026 snapshot. Old docs listing `187.127.165.253` refer to the PREVIOUS server.
+
+- SSH: `ssh -i ~/.ssh/id_ed25519_k95_vps root@187.127.166.101` (hostname `srv1746666`, port 22; bench owned by `frappe`, SSH as root)
+- Bench: `/home/frappe/frappe-bench`
+- Sites on that bench: **dev** `dev.erpnext.k95foods.com` (https://dev.erpnext.k95foods.com), **prod** `erpnext.k95foods.com` (https://erpnext.k95foods.com)
+- Deploy rule: always back up the site before migrate; never touch prod unless explicitly asked.
+
+---
+
+## 2026-12-12 (contd) — Deployed to dev site
+
+Deployed `e1a3267 "Store - GE-GRN"` (merged main, incl. Dec 9 Gate-GRN-PUT-BATch) to the VPS dev site:
+
+1. Backup first: `20261212_175055-dev-erpnext_k95foods_com-database.sql.gz` (215.6 MB) in dev site private/backups.
+2. Server's apps/k95_store was already at e1a3267 (clean tree) — no pull needed.
+3. `bench --site dev-erpnext.k95foods.com migrate` — OK (schema sync incl. invoice-fields placement ran).
+4. `bench build --app k95_store` — OK. `supervisorctl restart frappe-bench-web: frappe-bench-workers:` — all RUNNING.
+5. Verified live on dev: `K95PurchaseReceipt` override active; Invoice No right after Supplier Delivery Note, before Store tab, reqd=0; https://dev-erpnext.k95foods.com responding.
+
+Prod site (`erpnext.k95foods.com`) NOT migrated/touched except sharing the bench-wide restart.
+
+---
+
+## 12 Dec 2026, evening — Gate form, print, and GRN store
+
+Asked from the live Gate Entry GE-2026-00003 and its print, and from the GRN store tab.
+
+### Gate Entry
+
+- PO Number and Purchase Order were both on the form. PO Number is hidden. Purchase Order stays. Material Requests is the list in its place: submitted Purchase material requests, no duplicates.
+- Create QC Inspection was missing because the form asked Quality Inspection permissions before that doctype was loaded, so create always looked false. It now uses the user's create right. The button shows on a submitted, open gate.
+- Create GRN is placed in front of Actions (Mark Closed, Cancel).
+- The extra Print button is removed. The standard print icon remains and uses the Gate Entry format.
+- The print was clipping the photo counts and the company name because the PDF renderer does not honour flex layout. The format is tables now. Supplier is printed once. Material requests are on the arrival block.
+
+### GRN
+
+- Store actions are Read Invoice only. Load Gate Entry Data and Copy Invoice Images are dropped if an old script still adds them.
+- Bill is final, Show all items, Quality approval required, and Freight and unloading are hidden. Freight and unloading go on a Landed Cost Voucher.
+- Read Invoice sends every invoice page. Pages are shrunk before the Gemini call and read as one bill.
+- A GRN still cannot submit without a receiving photo. Material photos from the gate are copied onto the GRN. Add Receiving Proof with no saved photo unfreezes the page after the message.
+- A QC item must have an Accepted Quality Inspection linked to the gate entry before the GRN submits. Submitting the GRN writes the GRN reference onto that inspection.
+- Get Items From → Purchase Order still adds lines. Create GRN from a gate that has a Purchase Order already brings those lines.
+- PO Qty is the quantity on the linked Purchase Order Item. A hand-typed line has no purchase order item, so PO Qty stays 0.
+
+---
+
+## 12 Dec 2026, night — confirmed next work
+
+The live New Gate Entry form showed the Material Requests child table as a large empty grid between the header and the photos. That layout is worse than the previous one. Confirmed, not built yet. This corrects the evening note that put Material Requests on the form as a list.
+
+### Gate Entry
+
+- Restore the previous three-column header. Photos sit directly under it again.
+- Purchase Order stays. The typed PO Number stays hidden.
+- Material Request is one small link, the same size as Purchase Order, in that header. It is not a child table.
+- Create QC Inspection does not ask for an item. It opens a new Quality Inspection with the Gate Entry already filled (example GE-2026-00002). The item is chosen on that page.
+- The inspection can be for an item already in stock, not only for a line on this arrival.
+
+### Quality Inspection
+
+It can point at a Gate Entry and at a GRN (example PR-26-00003). Add two fields:
+
+- Lot, for an existing batch.
+- Invoice No.
+
+An existing batch can be inspected without a new receipt line.
+
+### GRN
+
+- Invoice No is not required when Arrival is Local.
+- Create GRN from the gate copies every invoice image and the material images onto the GRN.
+- Receiving photos are a separate set. The store user adds them while unloading and receiving. Gate photos do not stand in for them. Submit still needs at least one receiving photo.
+
+### Purchase Return Request
+
+Store Debit Note, including SDN-2026-00001, is renamed to Purchase Return Request. The store team uses it to ask for a return. It does not reduce stock.
+
+It keeps what a return needs: supplier, date, gate entry, GRN, item lines with quantity, rate, warehouse, and lot, plus the return amount. It must also have photo proof and remarks. Submit needs both.
+
+Workflow is a Workflow document: Draft → Pending Verification → Submitted.
+
+After it is submitted, Accounts uses Create Purchase Return. That opens a Purchase Receipt with Is Return, already filled from the request. That receipt is what reduces stock.
+
+---
+
+## 12 Dec 2026, night — built
+
+The confirmed list above is in the app on thanos.local.
+
+- Gate Entry header is Purchase Order, one Material Request link, then the invoice fields. The Material Requests grid is hidden. Photos sit under the header. Typed PO Number stays hidden.
+- Create QC Inspection opens a new Quality Inspection with the gate entry filled. It does not ask for an item first.
+- Quality Inspection has Lot (Batch) and Invoice No. Submit is allowed when a gate entry, a GRN, or a lot is set.
+- GRN Invoice No is not required when Arrival is Local.
+- Create GRN copies every invoice image and the gate material photos into Material photos. Receiving photos stay empty until the store adds the unloading pictures. Submit still needs one receiving photo.
+- Store Debit Note is Purchase Return Request. Names such as SDN-2026-00001 stay. It has return quantity, warehouse, lot, remarks, and photo proof. Workflow is Draft, Pending Verification, Submitted. The request does not move stock. After submit, Accounts sees Create Purchase Return. Old Issued rows are not submitted.
+
+---
+
+## 12 Dec 2026, later — gate invoice fields
+
+Invoice Number and Invoice Date are not used on Gate Entry. They stay off the form and off the print. The invoice number and date are entered on the GRN. Gate photos still include the invoice or challan picture.
+
+---
+
+## 12 Dec 2026, later — scenario test on thanos.local
+
+Invoice Number and Invoice Date are hidden on Gate Entry and left off the print.
+
+Create GRN copies the gate invoice photos into Invoice images and the gate material photos into Material photos. Those material photos are not copied into Receiving photos. Receiving photos are added on the GRN. Submit without one is refused.
+
+Tried on the local site:
+
+- GE-2026-00007 → PR-26-00088. Ordered 12, received 8, rejected 2, so short is 2. Invoice photo and material photo came from the gate. The receiving photo was added on the GRN. SDN-2026-00002 amount is 40. Submit from Draft was refused. Submit without remarks was refused. Submit without a photo was refused. Create Purchase Return before submit was refused. A Store User was refused. Accounts drafted PR-26-00089 for the rejected 2 only. The short 2 stayed on the request. Stock did not move until PR-26-00089 was submitted, and then rejected stock dropped by 2.
+- GE-2026-00008 → PR-26-00090 → SDN-2026-00003. Short quantity only. Create Purchase Return was refused because that quantity was never received.
+- GE-2026-00009 → PR-26-00091. Received quantity matched the order. No Purchase Return Request was created.
+
+---
+
+## 12 Dec 2026, later — what comes across from the gate
+
+Create Purchase Return can be used only after the Purchase Return Request is submitted, and only by Accounts. It drafts a purchase return for rejected quantity, or for a return quantity, that is actually in stock. Short quantity was never received, so that quantity stays on the request and cannot become a purchase return.
+
+Create GRN no longer copies the whole gate. It copies invoice images, material photos, the purchase order when one is filled, the material request when one is filled, the supplier name, the arrival type, and notes. Vehicle, driver, phone, and a typed PO number are not on the GRN.
+
+Gate Entry and Purchase Receipt prints use the bordered invoice layout. A purchase return prints with the title Purchase Return on the same format.
+
+The goods receipt and gate entry prints follow the tax invoice grid: company block, bordered boxes, item lines, amount in words, and the authorised signatory at the end of the page. The logo and photos keep their own shape.
+
+A purchase return of rejected quantity can be made after the GRN is submitted, from the Rejected warehouse. Accepted quantity can be returned after putaway or a stock entry, and the return line has to name the warehouse that still holds that quantity.
+
+---
+
+## 12 Dec 2026, later — doctype flow from gate to bill
+
+The store path is Material Request and Purchase Order, then Gate Entry, Quality Inspection for a QC item, Purchase Receipt, Store Putaway, then Store Issue. The supplier's paper invoice is photos plus Invoice No and Invoice Date on the GRN. The accounts bill is Purchase Invoice, then Payment Entry. Purchase Return Request does not move stock. The return Purchase Receipt does. Short quantity never becomes a return. Landed Cost Voucher, Stock Entry, Asset, and Asset Movement stay the ERPNext documents beside this path. Request for Quotation and Supplier Quotation are ERPNext buying documents and are not part of the gate.
+
+---
+
+## 12 Dec 2026, later — Store Putaway from the GRN
+
+Create → Store Putaway on a submitted Purchase Receipt opens a new Store Putaway for that GRN. The lines carry the lot, the item name, and the full quantity still in Receiving. The store and the bin are still chosen on the putaway. A purchase return does not show the button. If nothing is left in Receiving, the button stops and says so.
+
+---
+
+## 12 Dec 2026, later — Purchase Order on the GRN
+
+PR-26-00002 arrived as PO and submit asked for a Purchase Order, but the receipt had no Purchase Order field on the form. The only Purchase Order link was the read-only one inside each item row, and that row is not a grid column. Purchase Order now sits on the GRN next to Invoice No. When Arrival is PO it is required. Save writes it onto the item lines. A gate that already has a Purchase Order fills this field when the GRN field is empty.
+
+---
+
+## 14 Dec 2026 — dates on the GRN and on putaway
+
+When the item requires manufacture and expiry, the GRN line asks for both dates before submit. Submit still creates the Batch. Store Putaway imports those dates with the lot and the quantity. Warehouse and location are required on each putaway line. The same lot can be split across lines. The Lot field on putaway can also open a new Batch after the warehouse and location are filled.
+
+Locked. Manufacture Date and Expiry Date were already mandatory on GRN submit when the item needs them. The form now shows those columns as required. The GRN creates the lot. Store Putaway places that lot and imports the dates.
+
+---
+
+## 14 Dec 2026 — Store Transfer fills from the lot
+
+Choosing a lot on Store Transfer fills the item, the item name, the on-hand quantity, the warehouse, and the bin. From Warehouse only lists warehouses that hold that lot. The user chooses To Warehouse and To Location. To Location is limited to bins in that warehouse. The lot id stays the same. A different warehouse moves the stock. The same warehouse is allowed when the bin changes.
+
+---
+
+## 14 Dec 2026 — Quantity to Transfer sits in Move to
+
+On Hand stays with the source warehouse. Quantity to Transfer is in the Move to section. It starts as the full on-hand quantity and can be lowered. It still cannot exceed what is on hand at the source.
+
+---
+
+## 15 Dec 2026 — Store Opening Stock, as designed
+
+One Store Opening Stock document is one item, one quantity, one warehouse, and one unit cost. Submit creates an opening lot (`LOT-OPEN-…`) with status putaway and posts the stock ledger with voucher type Store Opening Stock. It does not create a Stock Entry, a GRN, or a bin. Opening lots stay off the putaway queue. Cycle count cannot create this stock from zero.
+
+---
+
+## 15 Dec 2026 — Store Opening Stock fields, path, and stock effect
+
+Fields the user fills: Item, Quantity, Location (a Warehouse), Unit Cost, and optionally Supplier Batch, Manufacture Date, and Expiry Date. Lot is left blank and submit names it `LOT-OPEN-{date}-{sequence}`. Status moves pending to posted on submit. Cancel reverses the stock ledger and sets status back to pending. The lot stays. Warehouse quantity and stock value rise by quantity times unit cost. The lot is available for transfer and issue and is excluded from the putaway queue. No bin is stored.
+
+---
+
+## 15 Dec 2026 — Opening stock warehouse, bin, lot name, and import
+
+Store Opening Stock now has Warehouse, then Location, then Location Code, matching Store Putaway. The location code comes from the bin, for example WH1-F1-S1-R1. Auto Create Lot names a blank lot from the item name or the item code. A typed lot is kept. Allow Import is on for System Manager, Store Manager, and Store User.
+
+---
+
+## 15 Dec 2026 — Opening stock workflow, lot preview, and supplier
+
+Status on Store Opening Stock is the Workflow state Draft, Posted, or Cancelled. The System section is read only and each field shows only after it has a value. Lot to create shows the id submit will build and does not create the Batch until submit. Supplier can be chosen and is stored on the new lot.
+
+---
+
+## 16 Dec 2026 — Batch lot form layout
+
+The Store Lot section on Batch is two columns: status and opening lot on the left, supplier batch and use-until on the right. Receipt and Quality start collapsed when they are empty. QR code and QR image sit side by side. Lot status is read only.
+
+---
+
+## 16 Dec 2026 — Store Stock Balance columns
+
+Store Stock Balance now shows supplier, unit cost, inwarded qty, on hand, value, issued qty, warehouse, bin, manufacture date, expiry, days remaining, stock age, GRN, and opening stock. GRN lots and opening lots for the same item are rows in this one report. Inwarded is the quantity that entered that warehouse, including a transfer in. Issued is quantity consumed by a Store Issue.
+
+Locked. One row is one lot in one warehouse. On Hand is the quantity there now. Inwarded is what entered that warehouse. Issued is what a Store Issue consumed. Value is On Hand times Unit Cost. GRN lots show the Purchase Receipt. Opening lots show the Store Opening Stock. The bin shows when a putaway, a transfer, or an opening stock recorded one.
+

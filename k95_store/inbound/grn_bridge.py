@@ -6,7 +6,7 @@ from frappe.utils import flt
 def get_purchase_receipt_dashboard(data=None):
 	data = frappe._dict(data or {})
 	fieldnames = data.setdefault("non_standard_fieldnames", {})
-	fieldnames["Store Debit Note"] = "grn"
+	fieldnames["Purchase Return Request"] = "grn"
 	fieldnames["Store Putaway"] = "grn"
 	internal = data.setdefault("internal_links", {})
 	internal["Gate Entry"] = "custom_gate_entry"
@@ -18,7 +18,7 @@ def get_purchase_receipt_dashboard(data=None):
 			break
 	else:
 		transactions.append({"label": _("Reference"), "items": ["Gate Entry"]})
-	transactions.append({"label": _("Store"), "items": ["Store Debit Note", "Store Putaway"]})
+	transactions.append({"label": _("Store"), "items": ["Purchase Return Request", "Store Putaway"]})
 	return data
 
 
@@ -140,7 +140,7 @@ def gate_entry_for_receipt(gate_entry):
 def make_debit_note(purchase_receipt):
 	frappe.has_permission("Purchase Receipt", "read", doc=purchase_receipt, throw=True)
 	pr = frappe.get_doc("Purchase Receipt", purchase_receipt)
-	existing = frappe.db.get_value("Store Debit Note", {"grn": pr.name, "status": "Draft"}, "name")
+	existing = frappe.db.get_value("Purchase Return Request", {"grn": pr.name, "docstatus": 0}, "name")
 	if existing:
 		return {"name": existing, "created": 0}
 	lines = []
@@ -156,6 +156,7 @@ def make_debit_note(purchase_receipt):
 			{
 				"item_code": row.item_code,
 				"item_name": row.item_name,
+				"qty": rejected,
 				"short_qty": short,
 				"rejected_qty": rejected,
 				"rate": rate,
@@ -169,7 +170,7 @@ def make_debit_note(purchase_receipt):
 		)
 	note = frappe.get_doc(
 		{
-			"doctype": "Store Debit Note",
+			"doctype": "Purchase Return Request",
 			"supplier": pr.supplier,
 			"grn": pr.name,
 			"gate_entry": pr.get("custom_gate_entry"),
@@ -219,15 +220,19 @@ def _new_receipt(gate):
 		pr.company = _company()
 	pr.custom_gate_entry = gate.name
 	pr.custom_arrival_type = gate.arrival_type or "PO"
-	pr.custom_typed_po_number = gate.po_number or gate.purchase_order
-	if gate.get("invoice_number") and pr.meta.has_field("custom_invoice_number"):
-		pr.custom_invoice_number = gate.invoice_number
-		if pr.meta.has_field("bill_no") and not pr.get("bill_no"):
-			pr.bill_no = gate.invoice_number
-	if gate.get("invoice_date") and pr.meta.has_field("custom_invoice_date"):
-		pr.custom_invoice_date = gate.invoice_date
-		if pr.meta.has_field("bill_date") and not pr.get("bill_date"):
-			pr.bill_date = gate.invoice_date
+	if gate.supplier:
+		pr.supplier = gate.supplier
+	party = gate.supplier_name or (
+		frappe.db.get_value("Supplier", gate.supplier, "supplier_name") if gate.supplier else ""
+	)
+	if party:
+		pr.supplier_name = party
+	if gate.material_request and pr.meta.has_field("custom_material_request"):
+		pr.custom_material_request = gate.material_request
+	if gate.purchase_order and pr.meta.has_field("custom_purchase_order"):
+		pr.custom_purchase_order = gate.purchase_order
+	if gate.notes and pr.meta.has_field("custom_grn_note"):
+		pr.custom_grn_note = gate.notes
 	_apply_receiving_warehouse(pr)
 	if not pr.company:
 		pr.company = _company()
@@ -259,15 +264,15 @@ def _po_items(purchase_order):
 
 
 def _import_gate_attachments(pr, gate):
-	"""Copy invoice and material photos, then attach every gate file to this GRN."""
+	"""Copy invoice and material photos only. Vehicle photos stay on the gate."""
 	if pr.docstatus == 0:
 		before_invoice = len(pr.get("custom_invoice_images") or [])
-		before_receiving = len(pr.get("custom_receiving_images") or [])
+		before_material = len(pr.get("custom_material_images") or [])
 		_copy_invoice_images(pr, gate)
 		_copy_material_photos(pr, gate)
 		changed = len(pr.get("custom_invoice_images") or []) != before_invoice or len(
-			pr.get("custom_receiving_images") or []
-		) != before_receiving
+			pr.get("custom_material_images") or []
+		) != before_material
 		if changed:
 			pr.save(ignore_permissions=True)
 	_attach_gate_files(pr, gate)
@@ -282,26 +287,22 @@ def _copy_invoice_images(pr, gate):
 
 
 def _copy_material_photos(pr, gate):
-	existing = {row.image for row in (pr.get("custom_receiving_images") or []) if row.image}
+	"""Gate material photos stay separate from the unloading photos the store adds."""
+	if not pr.meta.has_field("custom_material_images"):
+		return
+	existing = {row.image for row in (pr.get("custom_material_images") or []) if row.image}
 	for row in gate.material_photo or []:
 		if row.image and row.image not in existing:
-			pr.append("custom_receiving_images", {"image": row.image})
+			pr.append("custom_material_images", {"image": row.image})
 			existing.add(row.image)
 
 
 def _attach_gate_files(pr, gate):
 	urls = []
-	for table in ("invoice_photo", "vehicle_photo", "material_photo"):
+	for table in ("invoice_photo", "material_photo"):
 		for row in gate.get(table) or []:
 			if row.image:
 				urls.append(row.image)
-	for row in frappe.get_all(
-		"File",
-		filters={"attached_to_doctype": "Gate Entry", "attached_to_name": gate.name},
-		fields=["file_url"],
-	):
-		if row.file_url:
-			urls.append(row.file_url)
 	seen = set()
 	for file_url in urls:
 		if not file_url or file_url in seen:

@@ -8,7 +8,7 @@ Each document has its own folder:
 
 Child tables are documented with the parent and also have a short file so the folder list matches the DocTypes.
 
-Last updated: 12 Dec 2026.
+Last updated: 12 Dec 2026, evening.
 
 The purchase-side buttons and the gate actions are written up in [Purchase, gate, and asset workflows](purchase_gate_workflows.md).
 
@@ -29,6 +29,7 @@ Read [Do's](dos.md) before changing a posted document or a rule another document
 |---|---|
 | [gate_entry](doctypes/gate_entry/gate_entry.md) | Arrival at the gate |
 | [gate_entry_photo](doctypes/gate_entry_photo/gate_entry_photo.md) | Photos on the gate entry |
+| [gate_entry_material_request](doctypes/gate_entry_material_request/gate_entry_material_request.md) | Old list. The gate uses one Material Request link |
 | [gate_entry_checklist_run](doctypes/gate_entry_checklist_run/gate_entry_checklist_run.md) | Old checklist. Not used on the form |
 | [purchase_receipt](doctypes/purchase_receipt/purchase_receipt.md) | GRN |
 | [store_invoice_image](doctypes/store_invoice_image/store_invoice_image.md) | Invoice photos on the GRN |
@@ -36,8 +37,8 @@ Read [Do's](dos.md) before changing a posted document or a rule another document
 | [ai_model_key](doctypes/ai_model_key/ai_model_key.md) | Gemini key used to read an invoice |
 | [store_putaway](doctypes/store_putaway/store_putaway.md) | Move received stock onto a bin |
 | [store_putaway_item](doctypes/store_putaway_item/store_putaway_item.md) | One putaway line |
-| [store_debit_note](doctypes/store_debit_note/store_debit_note.md) | Claim for short or rejected qty |
-| [store_debit_note_item](doctypes/store_debit_note_item/store_debit_note_item.md) | One debit-note line |
+| [store_debit_note](doctypes/store_debit_note/store_debit_note.md) | Purchase Return Request. Does not move stock |
+| [store_debit_note_item](doctypes/store_debit_note_item/store_debit_note_item.md) | One line on that request |
 | [store_grn_charge](doctypes/store_grn_charge/store_grn_charge.md) | Freight or unloading on a GRN |
 | [store_damage_report](doctypes/store_damage_report/store_damage_report.md) | Damage found at receipt, QC, or issue |
 | [batch](doctypes/batch/batch.md) | Lot |

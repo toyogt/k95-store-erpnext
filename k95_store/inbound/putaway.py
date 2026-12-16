@@ -18,20 +18,70 @@ def get_pending():
 
 
 def _enrich_lot_row(row):
-	"""Attach MFG/expiry from Batch (recorded on GRN; shown read-only on putaway)."""
+	"""MFG and expiry come from the Batch, then from the GRN line that created it."""
 	lot = row.get("lot_id")
 	if not lot:
 		return row
 	dates = frappe.db.get_value(
 		"Batch",
 		lot,
-		["manufacturing_date", "expiry_date", "custom_supplier_batch"],
+		["manufacturing_date", "expiry_date", "custom_supplier_batch", "item"],
 		as_dict=True,
 	) or {}
-	row["manufacturing_date"] = dates.get("manufacturing_date") or row.get("manufacturing_date")
-	row["expiry_date"] = dates.get("expiry_date") or row.get("expiry_date")
+	line = _grn_line_dates(row.get("grn"), lot, dates.get("item"))
+	row["manufacturing_date"] = (
+		dates.get("manufacturing_date") or line.get("custom_mfg_date") or row.get("manufacturing_date")
+	)
+	row["expiry_date"] = dates.get("expiry_date") or line.get("custom_expiry_date") or row.get("expiry_date")
 	row["supplier_batch"] = dates.get("custom_supplier_batch") or row.get("supplier_batch")
+	row["dates_required"] = _item_needs_dates(dates.get("item"))
 	return row
+
+
+def _grn_line_dates(grn, lot, item_code):
+	if not grn:
+		return {}
+	line = frappe.db.get_value(
+		"Purchase Receipt Item",
+		{"parent": grn, "custom_lot_id": lot},
+		["custom_mfg_date", "custom_expiry_date"],
+		as_dict=True,
+	)
+	if line:
+		return line
+	line = frappe.db.get_value(
+		"Purchase Receipt Item",
+		{"parent": grn, "batch_no": lot},
+		["custom_mfg_date", "custom_expiry_date"],
+		as_dict=True,
+	)
+	if line:
+		return line
+	if not item_code:
+		return {}
+	return (
+		frappe.db.get_value(
+			"Purchase Receipt Item",
+			{"parent": grn, "item_code": item_code, "custom_is_reject_line": 0},
+			["custom_mfg_date", "custom_expiry_date"],
+			as_dict=True,
+		)
+		or {}
+	)
+
+
+def _item_needs_dates(item_code):
+	if not item_code:
+		return 0
+	item = frappe.db.get_value(
+		"Item",
+		item_code,
+		["has_expiry_date", "custom_mfg_date_required", "custom_expiry_required"],
+		as_dict=True,
+	) or {}
+	if item.get("has_expiry_date") or item.get("custom_mfg_date_required") or item.get("custom_expiry_required"):
+		return 1
+	return 0
 
 
 @frappe.whitelist()
@@ -143,6 +193,14 @@ def post_putaway(doc):
 				_("Lot {0} belongs to GRN {1}, not {2}.").format(row.lot_id, lot_grn, doc.grn)
 			)
 
+		item_code = frappe.db.get_value("Batch", row.lot_id, "item")
+		if _item_needs_dates(item_code) and (not row.manufacturing_date or not row.expiry_date):
+			frappe.throw(
+				_(
+					"Manufacture date and expiry are required for {0}. Enter them on the GRN. Putaway brings them onto this page."
+				).format(item_code or row.lot_id)
+			)
+
 		status = frappe.db.get_value("Batch", row.lot_id, "custom_lot_status")
 		allowed = PUTAWAY_LOCATION_TYPES.get(status)
 		if not allowed:
@@ -165,7 +223,6 @@ def post_putaway(doc):
 					"Put the full qty into one store here; move to other places later with Store Transfer."
 				).format(totals[row.lot_id], row.lot_id, pending)
 			)
-		item_code = frappe.db.get_value("Batch", row.lot_id, "item")
 		row.item_code = item_code
 		row.item_name = frappe.db.get_value("Item", item_code, "item_name")
 		row.location_code = (row.location_code or "").strip()

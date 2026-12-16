@@ -7,11 +7,14 @@
  "field_order": [
   "supplier",
   "posting_date",
+  "workflow_state",
   "status",
   "grn",
   "purchase_return",
   "gate_entry",
+  "remarks",
   "note",
+  "photos",
   "items",
   "total"
  ],
@@ -33,13 +36,24 @@
    "reqd": 1
   },
   {
+   "allow_on_submit": 1,
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Workflow State",
+   "no_copy": 1,
+   "options": "Workflow State",
+   "read_only": 1
+  },
+  {
    "default": "Draft",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Draft\nIssued",
+   "options": "Draft\nPending Verification\nSubmitted\nIssued",
+   "read_only": 1,
    "reqd": 1
   },
   {
@@ -68,15 +82,27 @@
    "options": "Gate Entry"
   },
   {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
    "fieldname": "note",
    "fieldtype": "Small Text",
+   "hidden": 1,
    "label": "Note"
+  },
+  {
+   "fieldname": "photos",
+   "fieldtype": "Table",
+   "label": "Photo proof",
+   "options": "Purchase Return Request Photo"
   },
   {
    "fieldname": "items",
    "fieldtype": "Table",
    "label": "Items",
-   "options": "Store Debit Note Item",
+   "options": "Purchase Return Request Item",
    "reqd": 1
   },
   {
@@ -87,14 +113,16 @@
    "read_only": 1
   }
  ],
+ "is_submittable": 1,
  "links": [],
- "modified": "2026-11-20 19:30:00.000000",
+ "modified": "2026-12-12 21:45:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
- "name": "Store Debit Note",
+ "name": "Purchase Return Request",
  "owner": "Administrator",
  "permissions": [
   {
+   "cancel": 1,
    "create": 1,
    "delete": 1,
    "email": 1,
@@ -104,9 +132,11 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "submit": 1,
    "write": 1
   },
   {
+   "cancel": 1,
    "create": 1,
    "delete": 1,
    "export": 1,
@@ -115,6 +145,7 @@
    "report": 1,
    "role": "Store Manager",
    "share": 1,
+   "submit": 1,
    "write": 1
   },
   {
@@ -124,6 +155,7 @@
    "read": 1,
    "report": 1,
    "role": "Store User",
+   "submit": 1,
    "write": 1
   },
   {

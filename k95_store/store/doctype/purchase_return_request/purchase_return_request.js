@@ -1,15 +1,18 @@
-frappe.ui.form.on("Store Debit Note", {
+frappe.ui.form.on("Purchase Return Request", {
 	refresh(frm) {
-		if (frm.is_new()) {
+		if (frm.is_new() || frm.doc.docstatus !== 1) {
 			return;
 		}
-		const has_rejected = (frm.doc.items || []).some((row) => flt(row.rejected_qty) > 0);
-		if (!has_rejected) {
+		const accounts = ["Accounts User", "Accounts Manager", "System Manager", "Administrator"];
+		if (!accounts.some((role) => frappe.user.has_role(role))) {
+			return;
+		}
+		if (!frappe.model.can_create("Purchase Receipt")) {
 			return;
 		}
 		frm.add_custom_button(__("Create Purchase Return"), () => {
 			frappe.call({
-				method: "k95_store.store.doctype.store_debit_note.store_debit_note.make_purchase_return",
+				method: "k95_store.store.doctype.purchase_return_request.purchase_return_request.make_purchase_return",
 				args: { name: frm.doc.name },
 				freeze: true,
 				freeze_message: __("Preparing the purchase return"),
@@ -20,14 +23,14 @@ frappe.ui.form.on("Store Debit Note", {
 					if (r.message.short_qty_left_on_note) {
 						frappe.show_alert({
 							message: __(
-								"Short quantity stays on this note. The purchase return has the rejected quantity only."
+								"Short quantity stays on this request. The purchase return has the quantity being sent back."
 							),
 							indicator: "blue",
 						});
 					}
 					if (!r.message.created) {
 						frappe.show_alert({
-							message: __("Opened the purchase return already created from this note."),
+							message: __("Opened the purchase return already created from this request."),
 							indicator: "blue",
 						});
 					}

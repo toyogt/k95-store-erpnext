@@ -1,0 +1,33 @@
+@page { size: A4; margin: 4mm; }
+* { box-sizing: border-box; }
+.print-format { padding: 0 !important; margin: 0 !important; font-family: Calibri, Arial, sans-serif; font-size: 11px; color: #000; line-height: 1.15; }
+.k95-doc { width: 100%; }
+.k95-doc .doc-title { text-align: center; font-weight: bold; font-size: 14px; margin: 0 0 2px 0; }
+.k95-doc table { width: 100%; border-collapse: collapse; }
+.k95-doc .header-table { border: 1px solid #000; }
+.k95-doc .header-table td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; font-size: 11px; }
+.k95-doc .header-logo { height: 72px; width: auto; max-width: 200px; float: left; margin: 4px 8px 0 0; }
+.k95-doc .company-info { font-size: 11px; line-height: 1.2; }
+.k95-doc .company-info strong { font-size: 12px; }
+.k95-doc .label { display: block; font-size: 11px; }
+.k95-doc .value { display: block; font-size: 12px; }
+.k95-doc .party { font-size: 11px; line-height: 1.25; text-align: left; }
+.k95-doc .items { border: 1px solid #000; table-layout: fixed; margin-top: 0; }
+.k95-doc .items th { border: 1px solid #000; padding: 2px; text-align: center; font-size: 11px; font-weight: bold; }
+.k95-doc .items td { border-left: 1px solid #000; border-right: 1px solid #000; border-top: 0; border-bottom: 0; padding: 1px 2px; font-size: 11px; vertical-align: top; }
+.k95-doc .items tr.total td { border: 1px solid #000; font-weight: bold; }
+.k95-doc .items tr.tail td { border-bottom: 1px solid #000; }
+.k95-doc .sub { font-size: 10px; color: #333; }
+.k95-doc .text-left { text-align: left; }
+.k95-doc .text-right { text-align: right; }
+.k95-doc .text-center { text-align: center; }
+.k95-doc .words, .k95-doc .remarks { border: 1px solid #000; border-top: 0; padding: 3px 4px; font-size: 12px; }
+.k95-doc .footer-table td { border: 0; vertical-align: top; padding: 6px 4px 0 4px; font-size: 11px; }
+.k95-doc .declaration { border: 1px solid #000; padding: 3px 4px; font-style: italic; margin-top: 4px; }
+.k95-doc .sign-block { text-align: right; margin-top: 18px; }
+.k95-doc .sign-line { width: 150px; border-bottom: 1px solid #000; margin: 28px 0 2px auto; }
+.k95-doc .signatory { font-weight: bold; font-size: 12px; }
+.k95-doc .photos td { border: 1px solid #000; width: 33%; vertical-align: top; padding: 3px; }
+.k95-doc .photos img { max-width: 100%; max-height: 42mm; width: auto; height: auto; }
+.k95-doc .cap { font-size: 10px; font-weight: bold; margin-bottom: 2px; }
+.k95-doc .foot { text-align: center; font-style: italic; margin-top: 4px; font-size: 10px; }

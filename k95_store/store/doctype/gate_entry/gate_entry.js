@@ -27,10 +27,14 @@ if (!window.__k95_gate_entry_form) {
 				}
 				return { filters };
 			});
+			frm.set_query("material_request", () => ({
+				filters: {
+					docstatus: 1,
+					material_request_type: "Purchase",
+					status: ["not in", ["Stopped", "Cancelled"]],
+				},
+			}));
 			if (!frm.is_new()) {
-				frm.add_custom_button(__("Print"), () => {
-					frappe.utils.print(frm.doctype, frm.doc.name, "Gate Entry");
-				});
 				if (
 					frm.doc.docstatus < 2 &&
 					frm.doc.status !== "CLOSED" &&
@@ -41,10 +45,11 @@ if (!window.__k95_gate_entry_form) {
 				if (
 					frm.doc.docstatus === 1 &&
 					frm.doc.status !== "CLOSED" &&
-					frappe.perm.has_perm("Quality Inspection", 0, "create")
+					frappe.model.can_create("Quality Inspection")
 				) {
 					frm.add_custom_button(__("Create QC Inspection"), () => _create_qc(frm));
 				}
+				_show_create_grn_first(frm);
 			}
 			if (EDIT_ROLES.some((role) => frappe.user.has_role(role))) {
 				_bind_upload(frm, "vehicle_photo", true);
@@ -144,61 +149,26 @@ if (!window.__k95_gate_entry_form) {
 		},
 	});
 
+	function _show_create_grn_first(frm) {
+		// Workflow draws Mark Closed and Cancel in the Actions menu after the
+		// primary button. Move Create GRN in front of that menu.
+		setTimeout(() => {
+			const $actions = frm.page.wrapper.find(".page-actions .standard-actions");
+			const $primary = $actions.find(".primary-action").first();
+			const $workflow = $actions.find(".actions-btn-group").first();
+			if ($primary.length && $workflow.length) {
+				$primary.insertBefore($workflow);
+			}
+		}, 200);
+	}
+
 	function _create_qc(frm) {
-		frappe.db
-			.get_list("Item", {
-				filters: {
-					custom_qc_required: 1,
-					disabled: 0,
-				},
-				fields: ["name", "item_name"],
-				limit: 500,
-			})
-			.then((items) => {
-				if (!items || !items.length) {
-					frappe.msgprint(__("No item is marked QC Required."));
-					return;
-				}
-				const dialog = new frappe.ui.Dialog({
-					title: __("Create Quality Inspection"),
-					fields: [
-						{
-							fieldname: "item_code",
-							fieldtype: "Link",
-							label: __("Item"),
-							options: "Item",
-							reqd: 1,
-							get_query() {
-								return {
-									filters: {
-										name: ["in", items.map((item) => item.name)],
-									},
-								};
-							},
-						},
-					],
-					primary_action_label: __("Create"),
-					primary_action(values) {
-						frappe.call({
-							method: "k95_store.inbound.qc.create_quality_inspection_from_gate_entry",
-							args: {
-								gate_entry: frm.doc.name,
-								item_code: values.item_code,
-							},
-							freeze: true,
-							freeze_message: __("Creating the Quality Inspection"),
-							callback(r) {
-								if (!r.message || !r.message.name) {
-									return;
-								}
-								dialog.hide();
-								frappe.set_route("Form", "Quality Inspection", r.message.name);
-							},
-						});
-					},
-				});
-				dialog.show();
-			});
+		frappe.route_options = {
+			inspection_type: "Incoming",
+			custom_gate_entry: frm.doc.name,
+			custom_supplier: frm.doc.supplier || "",
+		};
+		frappe.new_doc("Quality Inspection");
 	}
 
 	function _create_grn(frm) {

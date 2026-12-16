@@ -1,140 +1,90 @@
 {%- set company_name = frappe.db.get_single_value("Store Settings", "company") or frappe.db.get_default("company") or "" -%}
-{%- set company = frappe.db.get_value("Company", company_name, ["company_name", "company_logo", "default_currency"], as_dict=True) if company_name else {} -%}
-{%- set grns = frappe.get_all("Purchase Receipt", filters={"custom_gate_entry": doc.name, "docstatus": ["<", 2]}, fields=["name", "status", "posting_date", "grand_total", "docstatus"]) -%}
-{%- set qis = frappe.get_all("Quality Inspection", filters={"custom_gate_entry": doc.name, "docstatus": ["<", 2]}, fields=["name", "item_code", "status", "docstatus"]) -%}
-<div class="doc-sheet">
-	<div class="banner">
-		<div class="left">
-			<div class="eyebrow">K95 Store &middot; Inbound</div>
-			<div class="title">Gate Entry</div>
-			<div class="sub">{{ doc.name }}{% if doc.arrived_at %} &middot; {{ frappe.utils.format_datetime(doc.arrived_at, "dd-MM-yyyy HH:mm") }}{% endif %}</div>
-			<div class="badge">{{ doc.workflow_state or "Draft" }}</div>
-		</div>
-		<div class="qr-box">
-			<div class="cap">Gate Pass</div>
-			<div class="qr-frame"><div class="qr-no">{{ doc.name }}</div></div>
-			<div class="cap">{{ doc.arrival_type or "" }}</div>
-		</div>
-	</div>
-
-	<div class="stats">
-		<div class="stat"><div class="k">Status</div><div class="v">{{ doc.status or "OPEN" }}</div></div>
-		<div class="stat"><div class="k">Transport</div><div class="v">{{ doc.transport_type or "—" }}</div></div>
-		<div class="stat"><div class="k">Vehicle</div><div class="v accent">{{ doc.vehicle_number or "—" }}</div></div>
-		<div class="stat"><div class="k">GRNs</div><div class="v">{{ grns|length }}</div></div>
-		<div class="stat"><div class="k">QC Inspections</div><div class="v">{{ qis|length }}</div></div>
-	</div>
-
-	<div class="section"><span class="label">Arrival details</span><span class="rule"></span></div>
-	<table class="meta">
+{%- set company_doc = frappe.get_doc("Company", company_name) if company_name else none -%}
+{%- set addr_name = frappe.db.get_value("Dynamic Link", {"link_doctype": "Company", "link_name": company_name, "parenttype": "Address"}, "parent") if company_name else "" -%}
+{%- set addr = frappe.db.get_value("Address", addr_name, ["address_line1", "address_line2", "city", "state", "pincode", "gstin", "gst_state", "gst_state_number", "phone", "email_id"], as_dict=True) if addr_name else {} -%}
+{%- set logo = (company_doc.company_logo if company_doc and company_doc.company_logo else "/files/toyo kombucha logo.png") -%}
+{%- set fssai = "" -%}
+{%- set msme = "" -%}
+{%- if company_doc -%}
+	{%- set fssai = company_doc.get("fssai_license_no") or company_doc.get("custom_fssai_number") or "" -%}
+	{%- set msme = company_doc.get("msme_registration_number") or company_doc.get("custom_msme_number") or "" -%}
+{%- endif -%}
+<div class="k95-doc">
+	<div class="doc-title">Gate Entry</div>
+	<table class="header-table">
 		<tr>
-			<td class="label">Party</td>
-			<td>{{ doc.supplier_name or "—" }}</td>
-			<td class="label">Supplier</td>
-			<td>{{ doc.supplier or "—" }}</td>
+			<td rowspan="4" style="width: 55%;">
+				{% if logo %}<img src="{{ logo }}" class="header-logo">{% endif %}
+				<div class="company-info">
+					<strong>{{ company_doc.company_name if company_doc else company_name }}</strong><br>
+					{% if addr and addr.address_line1 %}{{ addr.address_line1 }}{% if addr.address_line2 %} {{ addr.address_line2 }}{% endif %}<br>{% endif %}
+					{% if addr and (addr.city or addr.state) %}{{ addr.city }}{% if addr.state %}, {{ addr.state }}{% endif %}{% if addr.pincode %} {{ addr.pincode }}{% endif %}<br>{% endif %}
+					{% if fssai %}Fssai Number: {{ fssai }}<br>{% endif %}
+					{% if addr and addr.phone %}Mobile No. {{ addr.phone }}<br>{% endif %}
+					{% if msme %}MSME No. {{ msme }}<br>{% endif %}
+					GSTIN/UIN: {{ (addr.gstin if addr else "") or (company_doc.tax_id if company_doc else "") or "—" }}<br>
+					{% if addr and (addr.gst_state or addr.state) %}State Name : {{ addr.gst_state or addr.state }}{% if addr.gst_state_number %}, Code : {{ addr.gst_state_number }}{% endif %}<br>{% endif %}
+					{% if addr and addr.email_id %}E-Mail : {{ addr.email_id }}{% endif %}
+				</div>
+			</td>
+			<td style="width: 25%;"><span class="label">Gate Entry No.</span><span class="value">{{ doc.name }}</span></td>
+			<td style="width: 20%;"><span class="label">Arrived</span><span class="value">{{ frappe.utils.format_datetime(doc.arrived_at, "dd/MM/yyyy HH:mm") if doc.arrived_at else "—" }}</span></td>
 		</tr>
 		<tr>
-			<td class="label">Purchase Order</td>
-			<td>{{ doc.purchase_order or doc.po_number or "—" }}</td>
-			<td class="label">Driver</td>
-			<td>{{ doc.driver_name or "—" }}{% if doc.driver_number %} &middot; {{ doc.driver_number }}{% endif %}</td>
+			<td><span class="label">Arrival</span><span class="value">{{ doc.arrival_type or "—" }}</span></td>
+			<td><span class="label">Status</span><span class="value">{{ doc.status or "OPEN" }}</span></td>
 		</tr>
-		{% if doc.invoice_number or doc.invoice_date %}
 		<tr>
-			<td class="label">Invoice</td>
-			<td>{{ doc.invoice_number or "—" }}</td>
-			<td class="label">Invoice date</td>
-			<td>{{ frappe.utils.format_date(doc.invoice_date) if doc.invoice_date else "—" }}</td>
+			<td><span class="label">Transport</span><span class="value">{{ doc.transport_type or "—" }}</span></td>
+			<td><span class="label">Vehicle</span><span class="value">{{ doc.vehicle_number or "—" }}</span></td>
 		</tr>
-		{% endif %}
-		{% if doc.notes %}
 		<tr>
-			<td class="label">Notes</td>
-			<td colspan="3">{{ doc.notes }}</td>
+			<td><span class="label">Purchase Order</span><span class="value">{{ doc.purchase_order or "—" }}</span></td>
+			<td><span class="label">Material Request</span><span class="value">{{ doc.material_request or "—" }}</span></td>
 		</tr>
-		{% endif %}
-		{% if doc.close_reason %}
 		<tr>
-			<td class="label">Close reason</td>
-			<td colspan="3">{{ doc.close_reason }}</td>
+			<td colspan="3" class="party">
+				<strong>Supplier</strong><br>
+				<strong>{{ doc.supplier_name or doc.supplier or "—" }}</strong><br>
+				Driver: {{ doc.driver_name or "—" }}{% if doc.driver_number %} &nbsp; Mobile {{ doc.driver_number }}{% endif %}
+			</td>
 		</tr>
-		{% endif %}
 	</table>
-
-	{% if grns %}
-	<div class="section"><span class="label">Goods receipts</span><span class="rule"></span><span class="count">{{ grns|length }} receipt(s)</span></div>
-	<table class="lines">
-		<thead>
-			<tr>
-				<th style="width:28px">#</th>
-				<th>GRN</th>
-				<th>Date</th>
-				<th>Status</th>
-				<th class="num">Total</th>
-			</tr>
-		</thead>
-		<tbody>
-			{% for g in grns %}
-			<tr>
-				<td>{{ loop.index }}</td>
-				<td><div class="iname">{{ g.name }}</div></td>
-				<td>{{ frappe.utils.format_date(g.posting_date) if g.posting_date else "—" }}</td>
-				<td>{{ "Draft" if g.docstatus == 0 else ("Submitted" if g.docstatus == 1 else "Cancelled") }}</td>
-				<td class="num"><div class="qty">{{ frappe.utils.fmt_money(g.grand_total, currency=(company.default_currency if company else None)) }}</div></td>
-			</tr>
-			{% endfor %}
-		</tbody>
-	</table>
+	{% if doc.notes %}
+	<div class="remarks"><strong>Remarks : </strong>{{ doc.notes }}</div>
 	{% endif %}
-
-	{% if qis %}
-	<div class="section"><span class="label">Quality inspections</span><span class="rule"></span><span class="count">{{ qis|length }} inspection(s)</span></div>
-	<table class="lines">
-		<thead>
-			<tr>
-				<th style="width:28px">#</th>
-				<th>Inspection</th>
-				<th>Item</th>
-				<th>Result</th>
-			</tr>
-		</thead>
-		<tbody>
-			{% for q in qis %}
-			<tr>
-				<td>{{ loop.index }}</td>
-				<td><div class="iname">{{ q.name }}</div></td>
-				<td>{{ q.item_code or "—" }}</td>
-				<td><span class="tag{% if q.status != "Accepted" %} fifo{% endif %}">{{ q.status or "Under Review" }}</span></td>
-			</tr>
-			{% endfor %}
-		</tbody>
+	<table class="photos">
+		<tr>
+			<td>
+				<div class="cap">Vehicle</div>
+				{% for row in doc.vehicle_photo or [] %}{% if row.image %}<img src="{{ row.image }}">{% endif %}{% endfor %}
+			</td>
+			<td>
+				<div class="cap">Invoice</div>
+				{% for row in doc.invoice_photo or [] %}{% if row.image %}<img src="{{ row.image }}">{% endif %}{% endfor %}
+			</td>
+			<td>
+				<div class="cap">Material</div>
+				{% for row in doc.material_photo or [] %}{% if row.image %}<img src="{{ row.image }}">{% endif %}{% endfor %}
+			</td>
+		</tr>
 	</table>
-	{% endif %}
-
-	{% for fieldname, title in (
-		("vehicle_photo", "Vehicle photos"),
-		("invoice_photo", "Invoice photos"),
-		("material_photo", "Material photos"),
-	) %}
-		{% set rows = doc.get(fieldname) or [] %}
-		{% if rows %}
-		<div class="section"><span class="label">{{ title }}</span><span class="rule"></span><span class="count">{{ rows|length }} photo(s)</span></div>
-		<div class="photos">
-			{% for row in rows if row.image %}
-				<img src="{{ doc.photo_src(row.image) }}" alt="{{ title }}">
-			{% endfor %}
-		</div>
-		{% endif %}
-	{% endfor %}
-
-	<div class="sign">
-		<div class="box"><b>Gate recorded by</b>{{ doc.submitted_by_name or "" }}</div>
-		<div class="box"><b>Store received by</b></div>
-		<div class="box"><b>Security verified</b></div>
-	</div>
-
-	<div class="foot">
-		<div class="scan"><b>Recorded</b>{{ frappe.utils.format_datetime(doc.arrived_at, "dd-MM-yyyy HH:mm") if doc.arrived_at else "" }}</div>
-		<div><div class="brand">{{ company.company_name if company else "K95 Store" }}</div><div>Printed {{ frappe.utils.format_datetime(frappe.utils.now_datetime(), "dd-MM-yyyy HH:mm") }}</div></div>
-	</div>
+	<table class="footer-table">
+		<tr>
+			<td style="width: 58%;">
+				<div class="declaration">
+					<strong>Declaration</strong><br>
+					Vehicle and material were recorded at the gate. Stock is unchanged until the goods receipt is submitted.
+				</div>
+			</td>
+			<td style="width: 42%;">
+				<div class="sign-block">
+					<div>for {{ company_doc.company_name if company_doc else company_name }}</div>
+					<div class="sign-line"></div>
+					<div class="signatory">Authorised Signatory</div>
+				</div>
+			</td>
+		</tr>
+	</table>
+	<div class="foot">This is a Computer Generated Gate Entry</div>
 </div>

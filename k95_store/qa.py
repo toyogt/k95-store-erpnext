@@ -32,8 +32,8 @@ def smoke():
 		"Store Stock Reconciliation Log",
 		"Store GRN Charge",
 		"Store Invoice Image",
-		"Store Debit Note",
-		"Store Debit Note Item",
+		"Purchase Return Request",
+		"Purchase Return Request Item",
 		"AI Model Key",
 	]
 	missing = [name for name in doctypes if not frappe.db.exists("DocType", name)]

@@ -6,8 +6,9 @@ def after_install():
 
 
 def before_migrate():
-	from k95_store.store.migrate import snapshot_gate_photos
+	from k95_store.store.migrate import rename_store_debit_note, snapshot_gate_photos
 
+	rename_store_debit_note()
 	snapshot_gate_photos()
 
 

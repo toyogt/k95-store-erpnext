@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class StoreDebitNoteItem(Document):
+class GateEntryMaterialRequest(Document):
 	pass

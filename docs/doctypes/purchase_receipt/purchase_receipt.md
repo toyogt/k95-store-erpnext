@@ -29,6 +29,8 @@ A GRN can be saved as a draft with no items. Submit still requires at least one 
 
 Submit also requires the store person’s receiving photos: at least one picture taken while checking the material after the gate entry. Invoice photos do not count as that check. Without a receiving photo the GRN stays a draft.
 
+When the item has Has Expiry Date, or manufacture or expiry required, Manufacture Date and Expiry Date are mandatory before submit. This was already enforced on submit. The line now shows the two dates and marks them required. Those dates are copied onto the Batch and, later, onto Store Putaway. This is the locked path: the GRN creates the lot, and Store Putaway only places it.
+
 A line whose item is QC Required stays a draft until a Quality Inspection for that item, on this GRN, is submitted with status Accepted. Accepted is what allows the item to be used. A Rejected inspection does not. The lot is then received as pending putaway. Receipts already submitted, including PR-26-00001, are not sent back through this check.
 
 ## Where stock lands
@@ -53,14 +55,11 @@ Receiving more than the PO still has pending needs a Store Manager. Mismatch typ
 
 ## Source of the goods
 
-On submit:
+Purchase Order is on the GRN, next to Invoice No. ERPNext also keeps a Purchase Order link on each item row. That row field is read-only and is not a column in the item grid, so the header field is the one to set.
 
-- LOCAL needs a linked material request, unless the local bill is not final.
-- RETURN does not need a purchase order.
-- Any other arrival needs purchase-order lines, a material request, or PO Bypass.
-- A typed PO number without purchase-order lines is refused unless PO Bypass is on.
-- PO Bypass is Store Manager or System Manager only, and needs a reason.
-- Supplier approval HOLD or BLOCKED refuses the GRN.
+When Arrival is PO, that field is required. Saving copies it onto each item line, and onto the matching purchase order line when the item appears once on that order. LOCAL, Invoice, Courier, and Return do not need it.
+
+Supplier approval HOLD or BLOCKED refuses the GRN.
 
 Invoice number and invoice date stay optional. A local arrival requires Supplier Name on submit. The supplier link is optional. When the bill has an invoice number, type it. A blank invoice number stays blank.
 
@@ -90,7 +89,11 @@ An empty draft used to crash because the rounded total was blank. Blank totals a
 
 ## Invoice reading
 
-Read Invoice sends the invoice photos to Gemini, using AI Model Key rows in priority order. A quota failure tries the next key. If every key is exhausted, the message says so and the GRN stays for hand entry. The key is never shown or written into the error log.
+The Store menu on a draft GRN has Read Invoice only. Load Gate Entry Data and Copy Invoice Images are not offered. Create GRN copies only the invoice images, the material photos, the purchase order when the gate has one, the material request when the gate has one, the supplier name, the arrival type, and notes. Vehicle, driver, and the gate invoice number are not copied. Receiving photos are the pictures taken while unloading, and those are added on the GRN.
+
+Print format is K95 Purchase Receipt. A purchase return uses the same format with the title Purchase Return.
+
+Read Invoice sends every invoice photo to Gemini, including a bill of more than two or three pages. Each page is reduced before it is sent so a long bill still fits in one reading. The pages are one invoice: lines from every page are merged. AI Model Key rows are tried in priority order. A quota failure tries the next key. If every key is exhausted, the message says so and the GRN stays for hand entry. The key is never shown or written into the error log.
 
 The printed item name is matched to Item master. Extra words on the invoice, such as "200 ML FANCY GMR GME BOTTLE" against item "200 ML FANCY BOTTLE", still match when the item name words are all present.
 
@@ -112,10 +115,18 @@ Submit splits it into the rejected warehouse and can create a Store Damage Repor
 Create Debit Note from the GRN. Amount is short plus rejected, times the rate.
 
 **Submit with no receiving photo.**  
-Submit is refused. The draft remains. Add a photo taken when the store checked the material.
+Submit is refused. The draft remains. Gate material photos do not count as receiving photos. Add Receiving Proof with no saved photo shows the message and leaves the page usable. Invoice No is not required when Arrival is Local.
 
-**A QC item has no Accepted Quality Inspection.**  
-Submit is refused. The draft remains until the inspection on this GRN is submitted and Accepted.
+**A QC item has no Accepted Quality Inspection on the gate.**  
+Submit is refused. The inspection is created from the gate entry and must be Accepted there. Submitting the GRN then links that inspection to the GRN.
+
+**Put the accepted quantity into a store.**  
+On a submitted GRN, Create → Store Putaway opens a new Store Putaway. The lines are the lots still in Receiving, with the item name and the full quantity left there. The store and the bin are chosen on that page. A purchase return has no Store Putaway button. If Receiving is already empty, the button says so and does not open a blank putaway.
+
+**Items should come from the purchase order.**  
+Get Items From → Purchase Order still adds lines, and the user can pick which PO lines to bring. Create GRN from a gate that has a Purchase Order already brings those lines. A line linked to a purchase order item stores that order quantity in PO Qty. A line typed by hand has no PO Qty, because there is no purchase order item behind it.
+
+Bill is final, Show all items, Quality approval required, and Freight and unloading are not on the form. Extra freight or unloading is a Landed Cost Voucher.
 
 **That Quality Inspection is Rejected.**  
 Submit is refused. The item is not accepted for use.

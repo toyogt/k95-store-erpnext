@@ -321,16 +321,6 @@ def attach_gate_quality_inspections(doc, method=None):
 		if not match:
 			continue
 		row.quality_inspection = match
-		frappe.db.set_value(
-			"Quality Inspection",
-			match,
-			{
-				"reference_type": "Purchase Receipt",
-				"reference_name": doc.name,
-				"child_row_reference": row.name,
-				"sample_size": flt(row.qty) or 1,
-			},
-		)
 		changed = True
 	if changed:
 		frappe.msgprint(
@@ -345,13 +335,16 @@ class K95QualityInspection(QualityInspection):
 
 	def before_submit(self):
 		super().before_submit()
-		if not (self.reference_type and self.reference_name):
-			frappe.throw(
-				_(
-					"Link this Quality Inspection to the GRN (Reference Type and Reference Name) before submitting. It stays linked to the gate entry for trace."
-				),
-				title=_("GRN reference required"),
-			)
+		if self.reference_type and self.reference_name:
+			return
+		if self.get("custom_gate_entry") or self.get("custom_lot"):
+			return
+		frappe.throw(
+			_(
+				"Link this Quality Inspection to a gate entry, a GRN, or a lot before submitting."
+			),
+			title=_("Inspection link required"),
+		)
 
 	def validate_inspection_required(self):
 		if (

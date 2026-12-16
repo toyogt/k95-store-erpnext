@@ -8,14 +8,63 @@ def run():
 	ensure_roles()
 	ensure_custom_fields()
 	ensure_property_setters()
+	sync_print_formats()
 	hide_item_clutter_fields()
 	ensure_warehouse_tree()
 	ensure_workspace()
-	from k95_store.store.workflow import ensure_gate_entry_workflow, ensure_purchase_receipt_workflow
+	from k95_store.store.workflow import (
+		ensure_gate_entry_workflow,
+		ensure_opening_stock_workflow,
+		ensure_purchase_receipt_workflow,
+		ensure_purchase_return_request_workflow,
+	)
 
 	ensure_gate_entry_workflow()
+	ensure_opening_stock_workflow()
 	ensure_purchase_receipt_workflow()
+	ensure_purchase_return_request_workflow()
 	frappe.clear_cache()
+
+
+def sync_print_formats():
+	"""Copy print HTML and CSS into the Print Format rows.
+
+	Module JSON keeps html empty so a migrate does not wipe the layout.
+	"""
+	_sync_print_format("Gate Entry", "gate_entry", "gate_entry.html")
+	_sync_print_format("K95 Purchase Receipt", "purchase_receipt", "purchase_receipt.html")
+	if frappe.db.exists("Print Format", "K95 Purchase Receipt"):
+		current = frappe.db.get_value("DocType", "Purchase Receipt", "default_print_format")
+		if current != "K95 Purchase Receipt":
+			frappe.make_property_setter(
+				{
+					"doctype": "Purchase Receipt",
+					"doctype_or_field": "DocType",
+					"property": "default_print_format",
+					"property_type": "Data",
+					"value": "K95 Purchase Receipt",
+				}
+			)
+
+
+def _sync_print_format(name, folder, html_name):
+	import os
+
+	base = frappe.get_app_path("k95_store", "store", "print_format", folder)
+	html_path = os.path.join(base, html_name)
+	css_path = frappe.get_app_path("k95_store", "store", "print_format", "k95_print.css")
+	if not os.path.exists(html_path) or not frappe.db.exists("Print Format", name):
+		return
+	with open(html_path, encoding="utf-8") as handle:
+		html = handle.read()
+	css = ""
+	if os.path.exists(css_path):
+		with open(css_path, encoding="utf-8") as handle:
+			css = handle.read()
+	current = frappe.db.get_value("Print Format", name, ["html", "css"], as_dict=True)
+	if current and current.html == html and (current.css or "") == css:
+		return
+	frappe.db.set_value("Print Format", name, {"html": html, "css": css}, update_modified=False)
 
 
 def ensure_roles():
@@ -57,7 +106,7 @@ def ensure_custom_fields():
 				"QC Required",
 				"Check",
 				default="0",
-				description="GRN stays draft until an Accepted Quality Inspection. Lot stays pending_qc until passed.",
+				description="GRN stays draft until an Accepted Quality Inspection linked to the gate entry. Lot stays pending_qc until passed.",
 				insert_after="custom_lot_required",
 			),
 			_field(
@@ -158,8 +207,36 @@ def ensure_custom_fields():
 			),
 		],
 		"Batch": [
-			_field("custom_k95_store_section", "Store Lot", "Section Break"),
-			_field("custom_supplier_batch", "Supplier Batch", "Data", in_list_view=1, in_standard_filter=1),
+			_field(
+				"custom_k95_store_section",
+				"Store Lot",
+				"Section Break",
+				description="Identity of this lot. Quantity stays in the stock levels above.",
+			),
+			_field("custom_col_lot", "", "Column Break", insert_after="custom_is_opening_lot"),
+			_field(
+				"custom_source_section",
+				"Receipt",
+				"Section Break",
+				collapsible=1,
+				insert_after="custom_use_until_date",
+			),
+			_field("custom_col_source", "", "Column Break", insert_after="custom_grn"),
+			_field(
+				"custom_quality_section",
+				"Quality",
+				"Section Break",
+				collapsible=1,
+				insert_after="custom_invoice_date",
+			),
+			_field("custom_col_quality", "", "Column Break", insert_after="custom_quality_score"),
+			_field(
+				"custom_qr_section",
+				"QR",
+				"Section Break",
+				insert_after="custom_hold_reason",
+			),
+			_field("custom_col_qr", "", "Column Break", insert_after="custom_qr_code"),
 			_field(
 				"custom_lot_status",
 				"Lot Status",
@@ -167,28 +244,83 @@ def ensure_custom_fields():
 				options=lot_status_options,
 				default="pending_putaway",
 				in_standard_filter=1,
+				read_only=1,
+				insert_after="custom_k95_store_section",
 			),
-			_field("custom_is_opening_lot", "Opening Lot", "Check", default="0"),
-			_field("custom_gate_entry", "Gate Entry", "Link", options="Gate Entry"),
-			_field("custom_grn", "GRN / Purchase Receipt", "Link", options="Purchase Receipt"),
-			_field("custom_invoice_number", "Invoice Number", "Data"),
-			_field("custom_invoice_date", "Invoice Date", "Date"),
-			_field("custom_hold_reason", "Hold Reason", "Small Text"),
-			_field("custom_use_until_date", "Use Until", "Date"),
-			_field("custom_quality_score", "Quality Score", "Float"),
+			_field(
+				"custom_is_opening_lot",
+				"Opening Lot",
+				"Check",
+				default="0",
+				read_only=1,
+				insert_after="custom_lot_status",
+			),
+			_field(
+				"custom_supplier_batch",
+				"Supplier Batch",
+				"Data",
+				in_list_view=1,
+				in_standard_filter=1,
+				insert_after="custom_col_lot",
+			),
+			_field(
+				"custom_use_until_date",
+				"Use Until",
+				"Date",
+				insert_after="custom_supplier_batch",
+			),
+			_field(
+				"custom_gate_entry",
+				"Gate Entry",
+				"Link",
+				options="Gate Entry",
+				insert_after="custom_source_section",
+			),
+			_field(
+				"custom_grn",
+				"GRN",
+				"Link",
+				options="Purchase Receipt",
+				insert_after="custom_gate_entry",
+			),
+			_field(
+				"custom_invoice_number",
+				"Invoice Number",
+				"Data",
+				insert_after="custom_col_source",
+			),
+			_field(
+				"custom_invoice_date",
+				"Invoice Date",
+				"Date",
+				insert_after="custom_invoice_number",
+			),
+			_field(
+				"custom_quality_score",
+				"Quality Score",
+				"Float",
+				insert_after="custom_quality_section",
+			),
+			_field(
+				"custom_hold_reason",
+				"Hold Reason",
+				"Small Text",
+				insert_after="custom_col_quality",
+			),
 			_field(
 				"custom_qr_code",
 				"QR Code",
 				"Data",
 				read_only=1,
-				description="Scan payload = Lot ID.",
+				description="Scan payload is the lot id.",
+				insert_after="custom_qr_section",
 			),
 			_field(
 				"custom_qr_image",
 				"QR Image",
 				"Attach Image",
 				read_only=1,
-				insert_after="custom_qr_code",
+				insert_after="custom_col_qr",
 			),
 		],
 		"Purchase Receipt": [
@@ -215,14 +347,25 @@ def ensure_custom_fields():
 				"Data",
 				in_standard_filter=1,
 				allow_on_submit=1,
+				mandatory_depends_on="",
+				description="Not required when Arrival is Local.",
 				insert_after="supplier_delivery_note",
+			),
+			_field(
+				"custom_purchase_order",
+				"Purchase Order",
+				"Link",
+				options="Purchase Order",
+				allow_on_submit=1,
+				in_standard_filter=1,
+				insert_after="custom_invoice_number",
 			),
 			_field(
 				"custom_invoice_date",
 				"Invoice Date",
 				"Date",
 				allow_on_submit=1,
-				insert_after="custom_invoice_number",
+				insert_after="custom_purchase_order",
 			),
 			_field(
 				"custom_arrival_type",
@@ -233,12 +376,31 @@ def ensure_custom_fields():
 				in_standard_filter=1,
 				insert_after="custom_gate_entry",
 			),
-			_field("custom_col_receipt", "", "Column Break", insert_after="custom_arrival_type"),
+			_field(
+				"custom_material_request",
+				"Material Request",
+				"Link",
+				options="Material Request",
+				read_only=1,
+				allow_on_submit=1,
+				insert_after="custom_arrival_type",
+			),
+			_field(
+				"custom_grn_note",
+				"Notes",
+				"Small Text",
+				allow_on_submit=1,
+				hidden=0,
+				insert_after="custom_material_request",
+			),
+			_field("custom_col_receipt", "", "Column Break", insert_after="custom_grn_note"),
 			_field(
 				"custom_typed_po_number",
 				"PO Number",
 				"Data",
-				mandatory_depends_on="eval:doc.custom_arrival_type && doc.custom_arrival_type!='LOCAL'",
+				hidden=1,
+				mandatory_depends_on="",
+				print_hide=1,
 				insert_after="custom_col_receipt",
 			),
 			_field(
@@ -247,6 +409,8 @@ def ensure_custom_fields():
 				"Date",
 				read_only=1,
 				allow_on_submit=1,
+				hidden=1,
+				print_hide=1,
 				insert_after="custom_typed_po_number",
 			),
 			_field(
@@ -254,6 +418,7 @@ def ensure_custom_fields():
 				"Bill is final",
 				"Check",
 				default="1",
+				hidden=1,
 				insert_after="custom_po_date",
 			),
 			_field(
@@ -261,6 +426,7 @@ def ensure_custom_fields():
 				"Show all items",
 				"Check",
 				default="0",
+				hidden=1,
 				insert_after="custom_supplier_bill_is_final",
 			),
 			_field(
@@ -270,6 +436,7 @@ def ensure_custom_fields():
 				default="0",
 				read_only=1,
 				allow_on_submit=1,
+				hidden=1,
 				insert_after="custom_show_all_items",
 			),
 			_field(
@@ -385,6 +552,7 @@ def ensure_custom_fields():
 				"From the gate",
 				"Section Break",
 				collapsible=1,
+				hidden=1,
 				insert_after="custom_value_flag",
 			),
 			_field(
@@ -393,7 +561,9 @@ def ensure_custom_fields():
 				"Data",
 				read_only=1,
 				allow_on_submit=1,
-				fetch_from="custom_gate_entry.vehicle_number",
+				hidden=1,
+				print_hide=1,
+				fetch_from="",
 				insert_after="custom_gate_section",
 			),
 			_field(
@@ -402,7 +572,9 @@ def ensure_custom_fields():
 				"Data",
 				read_only=1,
 				allow_on_submit=1,
-				fetch_from="custom_gate_entry.driver_name",
+				hidden=1,
+				print_hide=1,
+				fetch_from="",
 				insert_after="custom_vehicle_number",
 			),
 			_field(
@@ -411,17 +583,21 @@ def ensure_custom_fields():
 				"Data",
 				read_only=1,
 				allow_on_submit=1,
-				fetch_from="custom_gate_entry.driver_number",
+				hidden=1,
+				print_hide=1,
+				fetch_from="",
 				insert_after="custom_driver_name",
 			),
-			_field("custom_col_gate", "", "Column Break", insert_after="custom_driver_number"),
+			_field("custom_col_gate", "", "Column Break", hidden=1, insert_after="custom_driver_number"),
 			_field(
 				"custom_transport_type",
 				"Transport",
 				"Data",
 				read_only=1,
 				allow_on_submit=1,
-				fetch_from="custom_gate_entry.transport_type",
+				hidden=1,
+				print_hide=1,
+				fetch_from="",
 				insert_after="custom_col_gate",
 			),
 			_field(
@@ -430,7 +606,9 @@ def ensure_custom_fields():
 				"Datetime",
 				read_only=1,
 				allow_on_submit=1,
-				fetch_from="custom_gate_entry.arrived_at",
+				hidden=1,
+				print_hide=1,
+				fetch_from="",
 				insert_after="custom_transport_type",
 			),
 			_field(
@@ -439,14 +617,18 @@ def ensure_custom_fields():
 				"Data",
 				read_only=1,
 				allow_on_submit=1,
+				hidden=1,
+				print_hide=1,
 				insert_after="custom_arrived_at",
 			),
 			_field("custom_col_gate_2", "", "Column Break", hidden=1, insert_after="custom_received_by"),
+			# Freight and unloading are entered on a Landed Cost Voucher, not on the GRN.
 			_field(
 				"custom_charges_section",
 				"Freight and unloading",
 				"Section Break",
 				collapsible=1,
+				hidden=1,
 				insert_after="custom_col_gate_2",
 			),
 			_field(
@@ -455,6 +637,7 @@ def ensure_custom_fields():
 				"Select",
 				options="NONE\nEXTRA_NOW\nEXTRA_LATER\nIN_BILL",
 				default="NONE",
+				hidden=1,
 				insert_after="custom_charges_section",
 			),
 			_field(
@@ -462,15 +645,17 @@ def ensure_custom_fields():
 				"Freight amount",
 				"Currency",
 				depends_on="eval:doc.custom_freight_option=='EXTRA_NOW' || doc.custom_freight_option=='EXTRA_LATER'",
+				hidden=1,
 				insert_after="custom_freight_option",
 			),
-			_field("custom_col_charges", "", "Column Break", insert_after="custom_freight_amount"),
+			_field("custom_col_charges", "", "Column Break", hidden=1, insert_after="custom_freight_amount"),
 			_field(
 				"custom_unloading_option",
 				"Unloading",
 				"Select",
 				options="NONE\nEXTRA_NOW\nEXTRA_LATER\nIN_BILL",
 				default="NONE",
+				hidden=1,
 				insert_after="custom_col_charges",
 			),
 			_field(
@@ -478,6 +663,7 @@ def ensure_custom_fields():
 				"Unloading amount",
 				"Currency",
 				depends_on="eval:doc.custom_unloading_option=='EXTRA_NOW' || doc.custom_unloading_option=='EXTRA_LATER'",
+				hidden=1,
 				insert_after="custom_unloading_option",
 			),
 			_field(
@@ -486,6 +672,7 @@ def ensure_custom_fields():
 				"Select",
 				options="VALUE\nQTY",
 				default="VALUE",
+				hidden=1,
 				insert_after="custom_unloading_amount",
 			),
 			_field("custom_col_charges_2", "", "Column Break", hidden=1, insert_after="custom_allocation_basis"),
@@ -497,15 +684,7 @@ def ensure_custom_fields():
 				hidden=1,
 				insert_after="custom_col_charges_2",
 			),
-			_field(
-				"custom_grn_note",
-				"Note",
-				"Small Text",
-				allow_on_submit=1,
-				hidden=1,
-				insert_after="custom_notes_section",
-			),
-			_field("custom_col_notes", "", "Column Break", hidden=1, insert_after="custom_grn_note"),
+			_field("custom_col_notes", "", "Column Break", hidden=1, insert_after="custom_notes_section"),
 			_field(
 				"custom_linked_pr_number",
 				"Linked MR",
@@ -536,10 +715,26 @@ def ensure_custom_fields():
 				insert_after="custom_invoice_images",
 			),
 			_field(
+				"custom_material_section",
+				"Material photos from the gate",
+				"Section Break",
+				insert_after="custom_invoice_images",
+			),
+			_field(
+				"custom_material_images",
+				"Material photos",
+				"Table",
+				options="Store Receiving Image",
+				read_only=1,
+				description="Copied from the gate. These are not the unloading photos.",
+				insert_after="custom_material_section",
+			),
+			_field(
 				"custom_receiving_section",
 				"Receiving photos",
 				"Section Break",
-				insert_after="custom_invoice_images",
+				description="Photos taken while unloading and receiving. Submit needs at least one.",
+				insert_after="custom_material_images",
 			),
 			_field(
 				"custom_receiving_images",
@@ -598,9 +793,24 @@ def ensure_custom_fields():
 			_field("custom_lot_id", "Lot ID", "Data"),
 			_field("custom_is_reject_line", "Reject Line", "Check", default="0"),
 			_field("custom_qc_required", "QC Required", "Check", default="0"),
+			_field("custom_dates_required", "Dates Required", "Check", default="0", hidden=1, read_only=1),
 			_field("custom_supplier_batch", "Supplier Batch", "Data"),
-			_field("custom_mfg_date", "Manufacture Date", "Date"),
-			_field("custom_expiry_date", "Expiry Date", "Date"),
+			_field(
+				"custom_mfg_date",
+				"Manufacture Date",
+				"Date",
+				in_list_view=1,
+				columns=1,
+				mandatory_depends_on="eval:doc.custom_dates_required",
+			),
+			_field(
+				"custom_expiry_date",
+				"Expiry Date",
+				"Date",
+				in_list_view=1,
+				columns=1,
+				mandatory_depends_on="eval:doc.custom_dates_required",
+			),
 			_field("custom_short_qty", "Short Qty", "Float", read_only=1, in_list_view=0, allow_on_submit=1),
 			_field("custom_excess_qty", "Excess Qty", "Float", read_only=1, in_list_view=0, allow_on_submit=1),
 			_field(
@@ -699,6 +909,16 @@ def ensure_custom_fields():
 				allow_on_submit=1,
 				insert_after="custom_invoice_number",
 			),
+			_field(
+				"custom_lot",
+				"Lot",
+				"Link",
+				options="Batch",
+				allow_on_submit=1,
+				in_standard_filter=1,
+				insert_after="custom_invoice_date",
+				description="Existing batch. An inspection can be for stock already on hand.",
+			),
 		],
 		"Landed Cost Voucher": [
 			_field(
@@ -735,7 +955,8 @@ def ensure_custom_fields():
 		[
 			df["fieldname"]
 			for df in custom_fields["Purchase Receipt"]
-			if df["fieldname"] not in ("custom_invoice_number", "custom_invoice_date")
+			if df["fieldname"]
+			not in ("custom_invoice_number", "custom_purchase_order", "custom_invoice_date")
 		]
 	)
 	_place_grn_invoice_fields()
@@ -803,7 +1024,7 @@ def _order_purchase_receipt_fields(fieldnames):
 
 
 def _place_grn_invoice_fields():
-	"""Invoice No and Invoice Date sit on the Details tab, right after Supplier Delivery Note."""
+	"""Invoice No, Purchase Order, and Invoice Date sit on the Details tab, after Supplier Delivery Note."""
 	customs = {
 		row.fieldname: row.name
 		for row in frappe.get_all(
@@ -813,6 +1034,7 @@ def _place_grn_invoice_fields():
 		)
 	}
 	invoice_number = customs.get("custom_invoice_number")
+	purchase_order = customs.get("custom_purchase_order")
 	invoice_date = customs.get("custom_invoice_date")
 	if not invoice_number or not invoice_date:
 		return
@@ -830,17 +1052,18 @@ def _place_grn_invoice_fields():
 		order_by="idx asc",
 	):
 		if row.name == anchor:
-			sequence.extend(
-				[
-					("DocField", anchor),
-					("Custom Field", invoice_number),
-					("Custom Field", invoice_date),
-				]
-			)
+			placed = [
+				("DocField", anchor),
+				("Custom Field", invoice_number),
+			]
+			if purchase_order:
+				placed.append(("Custom Field", purchase_order))
+			placed.append(("Custom Field", invoice_date))
+			sequence.extend(placed)
 			continue
 		sequence.append(("DocField", row.name))
 	for fieldname, custom_name in customs.items():
-		if fieldname not in ("custom_invoice_number", "custom_invoice_date"):
+		if fieldname not in ("custom_invoice_number", "custom_purchase_order", "custom_invoice_date"):
 			sequence.append(("Custom Field", custom_name))
 	final = []
 	for pair in sequence:
@@ -1144,9 +1367,9 @@ def ensure_property_setters():
 			"property_type": "Data",
 			"value": "Disc Amt",
 		},
-		# QC-first flow: a Quality Inspection can start at the gate before any GRN
-		# exists, so the reference cannot be mandatory. K95QualityInspection
-		# enforces it again at submit.
+		# QC-first flow: a Quality Inspection can be accepted on the gate entry
+		# before any GRN exists, so the reference cannot be mandatory. The GRN
+		# submit links the accepted inspection afterwards.
 		{
 			"doctype_or_field": "DocField",
 			"doc_type": "Quality Inspection",

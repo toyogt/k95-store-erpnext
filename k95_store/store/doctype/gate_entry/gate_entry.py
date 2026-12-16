@@ -108,6 +108,18 @@ def validate_gate_entry(doc):
 		frappe.throw(_("Material photo is required."))
 	if not local and not _image_count(doc, "invoice_photo"):
 		frappe.throw(_("Invoice or challan photo is required."))
+	_validate_material_requests(doc)
+
+
+def _validate_material_requests(doc):
+	name = (doc.get("material_request") or "").strip()
+	if not name:
+		return
+	if not frappe.db.exists(
+		"Material Request",
+		{"name": name, "docstatus": 1, "material_request_type": "Purchase"},
+	):
+		frappe.throw(_("Material Request {0} must be a submitted Purchase request.").format(name))
 
 
 def _image_count(doc, fieldname):

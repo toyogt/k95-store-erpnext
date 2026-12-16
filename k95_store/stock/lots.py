@@ -12,6 +12,28 @@ def item_initials(item_code):
 	return (letters[:4] or "ITEM").ljust(4, "X")[:4]
 
 
+def next_opening_lot_id(item_code, source="Item Name"):
+	"""Opening lot id tied to the item name or the item code."""
+	day = nowdate().replace("-", "")
+	if (source or "Item Name") == "Item Code":
+		token = _lot_token(item_code or "ITEM")
+	else:
+		token = item_initials(item_code)
+	prefix = f"LOT-OPEN-{day}-{token}-"
+	existing = frappe.get_all("Batch", filters={"batch_id": ["like", f"{prefix}%"]}, pluck="batch_id")
+	seq = 0
+	for batch_id in existing:
+		tail = (batch_id or "").rsplit("-", 1)[-1]
+		if tail.isdigit():
+			seq = max(seq, int(tail))
+	return f"{prefix}{seq + 1:02d}"
+
+
+def _lot_token(value):
+	cleaned = "".join(ch for ch in (value or "").upper() if ch.isalnum() or ch == "-").strip("-")
+	return (cleaned or "ITEM")[:40]
+
+
 def next_lot_id(opening=False, item_code=None):
 	day = nowdate().replace("-", "")
 	if opening:

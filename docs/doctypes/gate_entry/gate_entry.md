@@ -57,7 +57,13 @@ Vehicle and material photos are stored at half width and half height. Invoice ph
 | Mark Closed | Store Manager, System Manager, and only while Status is OPEN |
 | Cancel from the workflow | Gate Entry Editor, Store Manager, System Manager |
 
-Create GRN is available while the gate is not cancelled and Status is not CLOSED, for System Manager, Administrator, Store Manager, Store User, and Gate Entry Editor. The gate must have a Supplier link. A party name alone is not enough.
+Create GRN is the first button, in front of Actions (Mark Closed and Cancel). It is available while the gate is not cancelled and Status is not CLOSED, for System Manager, Administrator, Store Manager, Store User, and Gate Entry Editor. The gate must have a Supplier link. A party name alone is not enough.
+
+Create QC Inspection shows on a submitted, open gate for anyone who can create a Quality Inspection. It is not tied to a role name. It opens a new Quality Inspection with this gate entry already filled. The item is chosen on that page, including an item already in stock. The GRN cannot be submitted for a QC item until an Accepted inspection exists for the gate or the GRN. Submitting the GRN then writes the GRN onto the inspection.
+
+The header is Purchase Order and one Material Request link. Photos sit under that header. Invoice Number and Invoice Date are not on the gate. The typed PO Number stays hidden. Material Request is one link to a submitted Purchase material request.
+
+Print uses the standard print icon only. The extra Print button is gone. The print is a bordered goods document: company, gate number, supplier, purchase order, material request, and the three photo groups. It does not show an invoice number or invoice date.
 
 ## Scenarios
 
@@ -67,8 +73,8 @@ Arrival Type PO, transport vehicle, supplier selected, photos taken, then Send f
 **The invoice seller is not the transporter.**  
 The gate supplier can be the transporter (for example Delhivery). The GRN supplier can be the seller on the tax invoice. The gate is not rewritten to match the invoice.
 
-**The typed PO number is not a Purchase Order in this system.**  
-The gate can still be submitted. The GRN then needs a real Purchase Order, or a Store Manager PO bypass with a reason.
+**A purchase material request is known at the gate.**  
+Set the Material Request link. It has to be a submitted Purchase request. The Purchase Order link stays for the order itself. A typed PO number is not asked for on the gate.
 
 **Create GRN is clicked.**  
 If a draft or submitted GRN already points at this gate, that GRN opens. A second one is not created. If Status is CLOSED and there is no such GRN, creation is refused.
@@ -90,4 +96,4 @@ The Create GRN button will not do it while a draft or submitted GRN exists. A Pu
 
 ## Print
 
-Print uses the default Letter Head, so the company name and logo match a standard material-issue print. If the site has no default letter head, the print uses the company logo and company name from Store Settings.
+The standard print icon opens the Gate Entry format. Counts, the company name, and the signature row stay inside the page. Supplier is printed once. Material requests are listed under arrival details.

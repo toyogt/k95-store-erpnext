@@ -7,9 +7,12 @@
  "field_order": [
   "item_code",
   "item_name",
+  "qty",
   "short_qty",
   "rejected_qty",
   "rate",
+  "warehouse",
+  "batch_no",
   "amount"
  ],
  "fields": [
@@ -30,6 +33,12 @@
    "read_only": 1
   },
   {
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Return Qty"
+  },
+  {
    "fieldname": "short_qty",
    "fieldtype": "Float",
    "in_list_view": 1,
@@ -48,6 +57,20 @@
    "label": "Rate"
   },
   {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "batch_no",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Lot",
+   "options": "Batch"
+  },
+  {
    "fieldname": "amount",
    "fieldtype": "Currency",
    "in_list_view": 1,
@@ -57,10 +80,10 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-11-20 19:30:00.000000",
+ "modified": "2026-12-12 21:45:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
- "name": "Store Debit Note Item",
+ "name": "Purchase Return Request Item",
  "owner": "Administrator",
  "permissions": [],
  "sort_field": "modified",

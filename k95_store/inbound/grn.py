@@ -99,25 +99,8 @@ def _fill_screen_fields(doc):
 			doc.custom_gst_type = "IGST"
 		elif "Intra" in template:
 			doc.custom_gst_type = "CGST/SGST"
-	if not doc.get("custom_gate_entry") or not doc.meta.has_field("custom_vehicle_number"):
-		return
-	gate = frappe.db.get_value(
-		"Gate Entry",
-		doc.custom_gate_entry,
-		["vehicle_number", "driver_name", "driver_number", "arrived_at", "transport_type"],
-		as_dict=True,
-	)
-	if not gate:
-		return
-	for source, target in (
-		("vehicle_number", "custom_vehicle_number"),
-		("driver_name", "custom_driver_name"),
-		("driver_number", "custom_driver_number"),
-		("arrived_at", "custom_arrived_at"),
-		("transport_type", "custom_transport_type"),
-	):
-		if doc.meta.has_field(target) and not doc.get(target) and gate.get(source):
-			doc.set(target, gate.get(source))
+	_copy_gate_header(doc)
+	_apply_purchase_order(doc)
 
 
 def backfill_screen_fields():
@@ -195,6 +178,8 @@ def validate_purchase_receipt(doc, method=None):
 		return
 
 	_validate_unique_gate_entry(doc)
+	_copy_gate_material_photos(doc)
+	_copy_gate_invoice_photos(doc)
 	_set_line_warehouses(doc)
 	_validate_supplier(doc)
 	_validate_source_document(doc)
@@ -238,6 +223,7 @@ def on_submit_purchase_receipt(doc, method=None):
 	if doc.is_return:
 		return
 	_close_gate(doc)
+	_link_gate_quality_inspections(doc)
 	_apply_charges(doc)
 	_create_inbound_damage_reports(doc)
 	_ensure_debit_note(doc)
@@ -290,27 +276,20 @@ def _validate_supplier(doc):
 def _validate_source_document(doc, strict=False):
 	arrival = _arrival_type(doc)
 	has_po = any(row.purchase_order for row in doc.items if not row.get("custom_is_reject_line"))
-	has_typed_po = bool((doc.get("custom_typed_po_number") or "").strip())
 
 	# Local arrivals have no purchase order. Invoice, courier, and return receipts may also have none.
 	if arrival in ("LOCAL", "RETURN", "COURIER", "Invoice"):
 		return
 
-	if strict and not (has_po or has_typed_po):
-		frappe.throw(
-			_("Link a Purchase Order or enter the PO number. Set Arrival to LOCAL when there is no PO.")
-		)
-	if has_typed_po and strict and not has_po:
-		frappe.throw(_("Typed PO number is not enough. Pick the open Purchase Order lines."))
+	if strict and not has_po:
+		frappe.throw(_("Set Purchase Order. Set Arrival to LOCAL when there is no PO."))
 
 
 def _validate_arrival_papers(doc):
-	"""PO number, invoice number, and invoice date stay optional for a local arrival."""
+	"""Invoice number and invoice date stay optional for a local arrival."""
 	if _arrival_type(doc) == "LOCAL":
 		return
 	missing = []
-	if not (doc.get("custom_typed_po_number") or "").strip():
-		missing.append(_("PO Number"))
 	if not (doc.get("custom_invoice_number") or "").strip():
 		missing.append(_("Invoice No"))
 	if not doc.get("custom_invoice_date"):
@@ -353,13 +332,7 @@ def _validate_workflow_submit(doc):
 		return
 	previous = doc.get_doc_before_save()
 	previous_state = previous.get("workflow_state") if previous else None
-	if doc.get("custom_qc_approval_required"):
-		if previous_state != "Pending Quality":
-			frappe.throw(
-				_("This GRN has a QC item. Send it for quality approval, accept the inspection, then submit.")
-			)
-		return
-	if previous_state != "Receiving Proof":
+	if previous_state not in ("Receiving Proof", "Pending Quality"):
 		frappe.throw(_("Add the receiving photos and use Add Receiving Proof before submitting this GRN."))
 
 
@@ -859,14 +832,20 @@ def _filter_supplier_items(doc):
 			)
 
 
-def _validate_item_flags(row):
-	"""Lot identity is captured on the GRN line. Dates only when the item has shelf life."""
-	item = frappe.get_cached_doc("Item", row.item_code)
-	need_dates = (
+def _item_needs_dates(item):
+	return bool(
 		cint(item.get("has_expiry_date"))
 		or cint(item.get("custom_mfg_date_required"))
 		or cint(item.get("custom_expiry_required"))
 	)
+
+
+def _validate_item_flags(row):
+	"""Lot identity is captured on the GRN line. Dates only when the item has shelf life."""
+	item = frappe.get_cached_doc("Item", row.item_code)
+	need_dates = _item_needs_dates(item)
+	if row.meta.get_field("custom_dates_required"):
+		row.custom_dates_required = 1 if need_dates else 0
 	if need_dates and not row.get("custom_mfg_date"):
 		frappe.throw(_("Manufacture date is required for {0}.").format(row.item_code))
 	if need_dates and not row.get("custom_expiry_date"):
@@ -904,6 +883,156 @@ def _lot_status_for_row(row):
 	return "pending_putaway"
 
 
+def _copy_gate_header(doc):
+	"""Bring only the gate facts the GRN keeps. Vehicle, driver, and invoice number stay off it."""
+	if not doc.get("custom_gate_entry"):
+		return
+	gate = frappe.db.get_value(
+		"Gate Entry",
+		doc.custom_gate_entry,
+		["arrival_type", "supplier", "supplier_name", "material_request", "purchase_order", "notes"],
+		as_dict=True,
+	)
+	if not gate:
+		return
+	if gate.arrival_type and not doc.get("custom_arrival_type"):
+		doc.custom_arrival_type = gate.arrival_type
+	if gate.supplier and not doc.supplier:
+		doc.supplier = gate.supplier
+	if gate.supplier_name and not doc.supplier_name:
+		doc.supplier_name = gate.supplier_name
+	if gate.material_request and doc.meta.has_field("custom_material_request") and not doc.get("custom_material_request"):
+		doc.custom_material_request = gate.material_request
+	if (
+		gate.purchase_order
+		and doc.meta.has_field("custom_purchase_order")
+		and not doc.get("custom_purchase_order")
+	):
+		doc.custom_purchase_order = gate.purchase_order
+	if gate.notes and doc.meta.has_field("custom_grn_note") and not doc.get("custom_grn_note"):
+		doc.custom_grn_note = gate.notes
+
+
+def _apply_purchase_order(doc):
+	"""The header Purchase Order is the one the store sees. Item rows keep ERPNext's own link."""
+	if not doc.meta.has_field("custom_purchase_order"):
+		return
+	line_orders = {
+		row.purchase_order
+		for row in doc.items or []
+		if row.get("purchase_order") and not row.get("custom_is_reject_line")
+	}
+	if not doc.get("custom_purchase_order") and len(line_orders) == 1:
+		doc.custom_purchase_order = next(iter(line_orders))
+	po_name = doc.get("custom_purchase_order")
+	if not po_name:
+		return
+	po = frappe.db.get_value(
+		"Purchase Order",
+		po_name,
+		["supplier", "docstatus"],
+		as_dict=True,
+	)
+	if not po:
+		frappe.throw(_("Purchase Order {0} was not found.").format(po_name))
+	if po.docstatus != 1:
+		frappe.throw(_("Purchase Order {0} has to be submitted.").format(po_name))
+	if doc.supplier and po.supplier and doc.supplier != po.supplier:
+		frappe.throw(
+			_("Purchase Order {0} belongs to {1}, not {2}.").format(
+				po_name, po.supplier, doc.supplier
+			)
+		)
+	po_rows = frappe.get_all(
+		"Purchase Order Item",
+		filters={"parent": po_name},
+		fields=["name", "item_code", "qty"],
+	)
+	by_item = {}
+	for po_row in po_rows:
+		by_item.setdefault(po_row.item_code, []).append(po_row)
+	used = {row.purchase_order_item for row in doc.items or [] if row.get("purchase_order_item")}
+	for row in doc.items or []:
+		if row.get("custom_is_reject_line") or not row.item_code:
+			continue
+		if row.purchase_order and row.purchase_order != po_name:
+			continue
+		row.purchase_order = po_name
+		if row.purchase_order_item:
+			continue
+		candidates = [po_row for po_row in by_item.get(row.item_code, []) if po_row.name not in used]
+		if len(candidates) != 1:
+			continue
+		row.purchase_order_item = candidates[0].name
+		used.add(candidates[0].name)
+		if doc.meta.has_field("custom_po_qty") or row.meta.get_field("custom_po_qty"):
+			if not flt(row.custom_po_qty):
+				row.custom_po_qty = candidates[0].qty
+
+
+def _copy_gate_invoice_photos(doc):
+	if doc.docstatus != 0 or not doc.get("custom_gate_entry"):
+		return
+	if not doc.meta.has_field("custom_invoice_images"):
+		return
+	existing = {row.image for row in (doc.get("custom_invoice_images") or []) if row.image}
+	for row in frappe.get_all(
+		"Gate Entry Photo",
+		filters={"parent": doc.custom_gate_entry, "parentfield": "invoice_photo"},
+		fields=["image"],
+		order_by="idx asc",
+	):
+		if row.image and row.image not in existing:
+			doc.append("custom_invoice_images", {"image": row.image, "source": "Gate Entry"})
+			existing.add(row.image)
+
+
+def _copy_gate_material_photos(doc):
+	"""Copy every gate material photo onto the GRN. Receiving photos stay empty for unloading."""
+	if doc.docstatus != 0 or not doc.get("custom_gate_entry"):
+		return
+	if not doc.meta.has_field("custom_material_images"):
+		return
+	existing = {row.image for row in (doc.get("custom_material_images") or []) if row.image}
+	for row in frappe.get_all(
+		"Gate Entry Photo",
+		filters={"parent": doc.custom_gate_entry, "parentfield": "material_photo"},
+		fields=["image"],
+		order_by="idx asc",
+	):
+		if row.image and row.image not in existing:
+			doc.append("custom_material_images", {"image": row.image})
+			existing.add(row.image)
+
+
+def _link_gate_quality_inspections(doc):
+	"""After the GRN is submitted, point each accepted gate inspection at this receipt."""
+	for row in doc.items or []:
+		name = row.get("quality_inspection")
+		if not name or row.get("custom_is_reject_line"):
+			continue
+		current = frappe.db.get_value(
+			"Quality Inspection",
+			name,
+			["reference_type", "reference_name", "docstatus"],
+			as_dict=True,
+		)
+		if not current or current.docstatus == 2:
+			continue
+		if current.reference_type == "Purchase Receipt" and current.reference_name == doc.name:
+			continue
+		frappe.db.set_value(
+			"Quality Inspection",
+			name,
+			{
+				"reference_type": "Purchase Receipt",
+				"reference_name": doc.name,
+				"child_row_reference": row.name,
+			},
+			update_modified=False,
+		)
+
+
 def _validate_receiving_images(doc):
 	photos = [row for row in (doc.get("custom_receiving_images") or []) if row.get("image")]
 	if photos:
@@ -916,42 +1045,18 @@ def _validate_receiving_images(doc):
 
 
 def _validate_quality_inspections(doc):
-	"""QC items need a Quality Inspection on this GRN. Cancelled QI does not count."""
+	"""A QC item needs an Accepted inspection on the gate entry, or already on this GRN."""
+	gate = doc.get("custom_gate_entry")
 	for row in doc.items or []:
 		if row.get("custom_is_reject_line") or not row.item_code or not _line_needs_qc(row):
 			continue
-		inspections = frappe.get_all(
-			"Quality Inspection",
-			filters={
-				"item_code": row.item_code,
-				"reference_type": "Purchase Receipt",
-				"reference_name": doc.name,
-			},
-			fields=["name", "docstatus", "status"],
-			order_by="modified desc",
-		)
-		active = [qi for qi in inspections if qi.docstatus != 2]
-		if not active:
-			if inspections:
-				frappe.throw(
-					_(
-						"{0} has a cancelled Quality Inspection. Create a new Quality Inspection for this GRN before submit."
-					).format(row.item_code),
-					title=_("Quality Inspection cancelled"),
-				)
-			frappe.throw(
-				_(
-					"{0} needs a Quality Inspection on this GRN before submit. Create and Accept the Quality Inspection first."
-				).format(row.item_code),
-				title=_("Quality Inspection required"),
-			)
-
-		accepted = next((qi for qi in active if qi.docstatus == 1 and qi.status == "Accepted"), None)
+		inspections = _quality_inspection_candidates(doc, row, gate)
+		accepted = next((qi for qi in inspections if qi.docstatus == 1 and qi.status == "Accepted"), None)
 		if accepted:
 			row.quality_inspection = accepted.name
 			continue
 
-		rejected = next((qi for qi in active if qi.docstatus == 1 and qi.status == "Rejected"), None)
+		rejected = next((qi for qi in inspections if qi.docstatus == 1 and qi.status == "Rejected"), None)
 		if rejected:
 			frappe.throw(
 				_(
@@ -960,13 +1065,73 @@ def _validate_quality_inspections(doc):
 				title=_("Quality Inspection rejected"),
 			)
 
-		draft = next((qi for qi in active if qi.docstatus == 0), None)
+		draft = next((qi for qi in inspections if qi.docstatus == 0), None)
+		if draft:
+			where = _("gate entry {0}").format(gate) if gate else _("this GRN")
+			frappe.throw(
+				_(
+					"{0} has Quality Inspection {1} on {2}, but it is not submitted as Accepted yet."
+				).format(row.item_code, draft.name, where),
+				title=_("Quality Inspection not accepted"),
+			)
+
+		if gate:
+			frappe.throw(
+				_(
+					"{0} needs an Accepted Quality Inspection linked to gate entry {1} before this GRN can be submitted."
+				).format(row.item_code, gate),
+				title=_("Quality Inspection required"),
+			)
 		frappe.throw(
-			_(
-				"{0} has Quality Inspection {1}, but it is not submitted as Accepted yet. Submit and Accept it before this GRN."
-			).format(row.item_code, draft.name if draft else active[0].name),
-			title=_("Quality Inspection not accepted"),
+			_("{0} needs an Accepted Quality Inspection before this GRN can be submitted.").format(row.item_code),
+			title=_("Quality Inspection required"),
 		)
+
+
+def _quality_inspection_candidates(doc, row, gate):
+	rows = []
+	if row.get("quality_inspection"):
+		current = frappe.db.get_value(
+			"Quality Inspection",
+			row.quality_inspection,
+			["name", "docstatus", "status", "modified"],
+			as_dict=True,
+		)
+		if current:
+			rows.append(current)
+	rows.extend(
+		frappe.get_all(
+			"Quality Inspection",
+			filters={
+				"item_code": row.item_code,
+				"reference_type": "Purchase Receipt",
+				"reference_name": doc.name,
+				"docstatus": ["<", 2],
+			},
+			fields=["name", "docstatus", "status", "modified"],
+		)
+	)
+	if gate and frappe.get_meta("Quality Inspection").has_field("custom_gate_entry"):
+		rows.extend(
+			frappe.get_all(
+				"Quality Inspection",
+				filters={
+					"item_code": row.item_code,
+					"custom_gate_entry": gate,
+					"docstatus": ["<", 2],
+				},
+				fields=["name", "docstatus", "status", "modified"],
+			)
+		)
+	seen = set()
+	unique = []
+	for qi in rows:
+		if not qi or qi.name in seen or qi.docstatus == 2:
+			continue
+		seen.add(qi.name)
+		unique.append(qi)
+	unique.sort(key=lambda qi: str(qi.modified or ""), reverse=True)
+	return unique
 
 
 def _line_needs_qc(row):
@@ -1042,6 +1207,7 @@ def _ensure_debit_note(doc):
 			{
 				"item_code": row.item_code,
 				"item_name": row.item_name,
+				"qty": rejected,
 				"short_qty": short,
 				"rejected_qty": rejected,
 				"rate": flt(row.rate),
@@ -1050,11 +1216,11 @@ def _ensure_debit_note(doc):
 		)
 	if not lines:
 		return
-	if frappe.db.exists("Store Debit Note", {"grn": doc.name, "status": "Draft"}):
+	if frappe.db.exists("Purchase Return Request", {"grn": doc.name, "docstatus": 0}):
 		return
 	frappe.get_doc(
 		{
-			"doctype": "Store Debit Note",
+			"doctype": "Purchase Return Request",
 			"supplier": doc.supplier,
 			"grn": doc.name,
 			"gate_entry": doc.get("custom_gate_entry"),

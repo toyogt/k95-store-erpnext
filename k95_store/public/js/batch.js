@@ -3,6 +3,30 @@ frappe.ui.form.on("Batch", {
 		if (!frm.doc.name) {
 			return;
 		}
+		const hints = {
+			pending_putaway: __("Still in Receiving. Put this lot away before it can be issued."),
+			pending_qc: __("Waiting for QC. It can move only to quarantine."),
+			putaway: __("On a storage location. This lot can be issued."),
+			partial: __("Some of this lot has been issued. The rest can still be issued."),
+			consumed: __("Nothing is left to issue."),
+			rejected: __("Held. It can move only to a rejected warehouse."),
+			damaged: __("Held. It can move only to a rejected warehouse."),
+		};
+		frm.set_df_property(
+			"custom_lot_status",
+			"description",
+			hints[frm.doc.custom_lot_status] || ""
+		);
+		_collapse_when_empty(frm, "custom_source_section", [
+			"custom_gate_entry",
+			"custom_grn",
+			"custom_invoice_number",
+			"custom_invoice_date",
+		]);
+		_collapse_when_empty(frm, "custom_quality_section", [
+			"custom_quality_score",
+			"custom_hold_reason",
+		]);
 		frm.add_custom_button(__("Print QR (4×6)"), () => {
 			k95_store.label.ensure_then("k95_store.stock.qr.regenerate_lot_qr", frm.doc.name, () => {
 				frm.reload_doc();
@@ -74,3 +98,15 @@ frappe.ui.form.on("Batch", {
 		});
 	},
 });
+
+function _collapse_when_empty(frm, section_name, fields) {
+	const empty = fields.every((fieldname) => !frm.doc[fieldname]);
+	if (!empty) {
+		return;
+	}
+	(frm.layout.sections || []).forEach((section) => {
+		if (section.df && section.df.fieldname === section_name && section.collapse) {
+			section.collapse();
+		}
+	});
+}

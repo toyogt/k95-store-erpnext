@@ -2,6 +2,8 @@
 
 A lot is an ERPNext Batch. The Store app adds the gate, the GRN, the supplier batch, and the lot status. Stock quantity still lives in the Stock Ledger, by batch and warehouse.
 
+The lot form shows status and the opening-lot flag beside the supplier batch and use-until date. Receipt and Quality stay collapsed until they have a value. The QR code and image sit together at the bottom.
+
 Lot ids from a GRN look like `LOT-20261122-0001`. Opening lots use the prefixes `LOT-OPEN-` and `LOT-OS-`.
 
 ## Lot status

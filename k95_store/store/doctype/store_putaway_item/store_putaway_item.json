@@ -49,7 +49,7 @@
    "fieldtype": "Date",
    "label": "MFG",
    "in_list_view": 1,
-   "description": "Editable. Updates the lot (Batch)."
+   "description": "Imported from the GRN when the item requires a manufacture date. Editable. Updates the lot."
   },
   {
    "columns": 1,
@@ -57,7 +57,7 @@
    "fieldtype": "Date",
    "label": "Expiry",
    "in_list_view": 1,
-   "description": "Editable. Updates the lot (Batch)."
+   "description": "Imported from the GRN when the item requires an expiry date. Editable. Updates the lot."
   },
   {
    "columns": 1,

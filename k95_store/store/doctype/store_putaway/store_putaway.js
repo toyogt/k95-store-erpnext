@@ -3,7 +3,7 @@ frappe.ui.form.on("Store Putaway", {
 		frm.dashboard.clear_comment();
 		frm.dashboard.add_comment(
 			__(
-				"Pick GRN → Store warehouse → Location (bin). MFG/Expiry are editable and update the lot. Add a new bin with Store → Store Location."
+				"Pick the GRN. Manufacture and expiry come from the GRN when the item requires them. Each line needs the warehouse and the location. The same lot can use more than one line."
 			),
 			"blue",
 			true
@@ -26,6 +26,18 @@ frappe.ui.form.on("Store Putaway", {
 		frm.set_query("grn", () => ({
 			query: "k95_store.inbound.putaway.grn_query",
 		}));
+		const lot_field = frm.get_docfield("items", "lot_id");
+		lot_field.get_route_options_for_new_doc = function (field) {
+			const row = field.doc || {};
+			if (!row.location || !row.store_location) {
+				frappe.throw(__("Select the warehouse and the location before creating a lot."));
+			}
+			return {
+				item: row.item_code || undefined,
+				manufacturing_date: row.manufacturing_date || undefined,
+				expiry_date: row.expiry_date || undefined,
+			};
+		};
 		frm.set_query("lot_id", "items", () => {
 			if (!frm.doc.grn) {
 				return {};

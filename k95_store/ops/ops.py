@@ -12,12 +12,31 @@ from k95_store.stock.utils import (
 
 
 def post_transfer(doc):
-	if doc.from_location == doc.to_location:
-		frappe.throw(_("From and To locations must be different."))
+	if not doc.to_store_location:
+		frappe.throw(_("Select the location to move into."))
+	to_bin = frappe.db.get_value(
+		"Store Location",
+		doc.to_store_location,
+		["warehouse", "disabled"],
+		as_dict=True,
+	)
+	if not to_bin:
+		frappe.throw(_("Location {0} was not found.").format(doc.to_store_location))
+	if to_bin.disabled:
+		frappe.throw(_("Location {0} is disabled.").format(doc.to_store_location))
+	if to_bin.warehouse and to_bin.warehouse != doc.to_location:
+		frappe.throw(
+			_("Location {0} belongs to {1}, not {2}.").format(
+				doc.to_store_location, to_bin.warehouse, doc.to_location
+			)
+		)
+	same_warehouse = doc.from_location == doc.to_location
+	if same_warehouse and doc.from_store_location == doc.to_store_location:
+		frappe.throw(_("Choose a different location. This lot is already in that bin."))
 	if doc.from_location == get_receiving_warehouse():
 		frappe.throw(_("Do not transfer from Receiving. Use Store Putaway."))
 	if not is_active_location(doc.to_location):
-		frappe.throw(_("To location {0} is inactive.").format(doc.to_location))
+		frappe.throw(_("To warehouse {0} is inactive.").format(doc.to_location))
 	status = frappe.db.get_value("Batch", doc.lot_id, "custom_lot_status")
 	allowed = PUTAWAY_LOCATION_TYPES.get(status)
 	if allowed and get_location_type(doc.to_location) not in allowed and status in ("pending_qc", "rejected", "damaged"):
@@ -31,21 +50,22 @@ def post_transfer(doc):
 		frappe.throw(_("Only {0} on hand at {1}.").format(on_hand, doc.from_location))
 
 	item_code = doc.item_code or frappe.db.get_value("Batch", doc.lot_id, "item")
-	from k95_store.stock.posting import post_lines
+	if not same_warehouse:
+		from k95_store.stock.posting import post_lines
 
-	post_lines(
-		doc,
-		[
-			{
-				"item_code": item_code,
-				"qty": doc.quantity,
-				"batch_no": doc.lot_id,
-				"s_warehouse": doc.from_location,
-				"t_warehouse": doc.to_location,
-				"detail_name": doc.name,
-			}
-		],
-	)
+		post_lines(
+			doc,
+			[
+				{
+					"item_code": item_code,
+					"qty": doc.quantity,
+					"batch_no": doc.lot_id,
+					"s_warehouse": doc.from_location,
+					"t_warehouse": doc.to_location,
+					"detail_name": doc.name,
+				}
+			],
+		)
 	doc.status = "completed"
 	doc.transferred_by = frappe.session.user
 	doc.transferred_at = now_datetime()

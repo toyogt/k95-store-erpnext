@@ -4,11 +4,10 @@ Moves received lots from Receiving into a **Warehouse** and records the physical
 
 ## Flow
 
-1. Pick **GRN** (only those with pending Receiving qty).
-2. Lines load with lot, MFG, Expiry (editable → updates Batch).
-3. Choose **Store** (Warehouse — stock ledger).
-4. Choose **Location** (Store Location dropdown filtered by that warehouse).
-5. Submit — stock posts to the Warehouse; bin identity is the Store Location.
+1. On a submitted GRN, Create → **Store Putaway**. That opens a new Store Putaway for this GRN. Each lot is filled with the item name, the full quantity still in Receiving, and the manufacture and expiry dates from the GRN. The same form can also be started by picking the GRN here.
+2. Each line must have the store warehouse and the location. Manufacture and expiry are required on the line when the item requires those dates. A change here is written back to the Batch.
+3. The same lot can be split across lines when it is stored in more than one place. The Lot field can also create a new Batch after the warehouse and location are filled. The GRN remains the path that creates the lot for the received quantity.
+4. Submit — stock posts to the Warehouse; bin identity is the Store Location.
 
 Split to other places later with Store Transfer.
 

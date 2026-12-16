@@ -3,20 +3,33 @@
  "creation": "2026-11-05 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
+ "allow_import": 1,
  "field_order": [
   "item_code",
   "item_name",
+  "supplier",
+  "column_break_item",
+  "auto_create_lot",
+  "lot_source",
+  "lot_preview",
   "lot_id",
   "batch_number",
+  "section_qty",
   "quantity",
-  "location",
+  "unit_cost",
+  "column_break_qty",
   "mfg_date",
   "expiry_date",
-  "unit_cost",
+  "section_place",
+  "location",
+  "store_location",
+  "location_code",
+  "section_system",
+  "workflow_state",
   "status",
-  "stock_entry",
   "entered_by",
-  "posted_at"
+  "posted_at",
+  "stock_entry"
  ],
  "fields": [
   {
@@ -31,18 +44,60 @@
    "fieldname": "item_name",
    "fieldtype": "Data",
    "label": "Item Name",
-   "fetch_from": "item_code.item_name"
+   "fetch_from": "item_code.item_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "label": "Supplier",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "column_break_item",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_create_lot",
+   "fieldtype": "Check",
+   "label": "Auto Create Lot",
+   "default": "1",
+   "description": "On submit, create a lot when Lot is blank."
+  },
+  {
+   "fieldname": "lot_source",
+   "fieldtype": "Select",
+   "label": "Create Lot From",
+   "options": "Item Name\nItem Code",
+   "default": "Item Name",
+   "depends_on": "eval:doc.auto_create_lot",
+   "description": "Item Name uses the first four letters of the name. Item Code uses the item code."
+  },
+  {
+   "fieldname": "lot_preview",
+   "fieldtype": "Data",
+   "label": "Lot to create",
+   "read_only": 1,
+   "depends_on": "eval:doc.auto_create_lot && !doc.lot_id",
+   "description": "This is the lot id submit will create. It is not reserved until you submit."
   },
   {
    "fieldname": "lot_id",
    "fieldtype": "Link",
    "label": "Lot",
-   "options": "Batch"
+   "options": "Batch",
+   "mandatory_depends_on": "eval:!doc.auto_create_lot",
+   "description": "Leave blank to create the lot on submit. Type a lot number to keep the one from the old system."
   },
   {
    "fieldname": "batch_number",
    "fieldtype": "Data",
    "label": "Supplier Batch"
+  },
+  {
+   "fieldname": "section_qty",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "quantity",
@@ -52,11 +107,14 @@
    "in_list_view": 1
   },
   {
-   "fieldname": "location",
-   "fieldtype": "Link",
-   "label": "Location",
-   "options": "Warehouse",
+   "fieldname": "unit_cost",
+   "fieldtype": "Currency",
+   "label": "Unit Cost",
    "reqd": 1
+  },
+  {
+   "fieldname": "column_break_qty",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "mfg_date",
@@ -69,39 +127,90 @@
    "label": "Expiry Date"
   },
   {
-   "fieldname": "unit_cost",
-   "fieldtype": "Currency",
-   "label": "Unit Cost",
-   "reqd": 1
+   "fieldname": "section_place",
+   "fieldtype": "Section Break",
+   "label": "Warehouse and location"
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Warehouse where this quantity is posted."
+  },
+  {
+   "fieldname": "store_location",
+   "fieldtype": "Link",
+   "label": "Location",
+   "options": "Store Location",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Bin under the warehouse. The code looks like WH1-F1-S1-R1."
+  },
+  {
+   "fieldname": "location_code",
+   "fieldtype": "Data",
+   "label": "Location Code",
+   "fetch_from": "store_location.location_code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_system",
+   "fieldtype": "Section Break",
+   "label": "System",
+   "collapsible": 1,
+   "depends_on": "eval:doc.workflow_state || doc.entered_by || doc.posted_at || doc.stock_entry"
+  },
+  {
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "label": "Status",
+   "options": "Workflow State",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "no_copy": 1,
+   "in_standard_filter": 1,
+   "depends_on": "eval:doc.workflow_state"
   },
   {
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
    "options": "pending\nposted\nlocked",
-   "default": "pending"
+   "default": "pending",
+   "read_only": 1,
+   "hidden": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "stock_entry",
    "fieldtype": "Link",
    "label": "Stock Entry",
-   "options": "Stock Entry"
+   "options": "Stock Entry",
+   "read_only": 1,
+   "depends_on": "eval:doc.stock_entry"
   },
   {
    "fieldname": "entered_by",
    "fieldtype": "Link",
    "label": "Entered By",
-   "options": "User"
+   "options": "User",
+   "read_only": 1,
+   "depends_on": "eval:doc.entered_by"
   },
   {
    "fieldname": "posted_at",
    "fieldtype": "Datetime",
-   "label": "Posted At"
+   "label": "Posted At",
+   "read_only": 1,
+   "depends_on": "eval:doc.posted_at"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-12-15 23:10:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Opening Stock",
@@ -118,6 +227,7 @@
    "share": 1,
    "print": 1,
    "email": 1,
+   "import": 1,
    "submit": 1,
    "cancel": 1,
    "amend": 1
@@ -132,6 +242,7 @@
    "export": 1,
    "share": 1,
    "print": 1,
+   "import": 1,
    "submit": 1,
    "cancel": 1,
    "amend": 1
@@ -144,6 +255,7 @@
    "report": 1,
    "export": 1,
    "print": 1,
+   "import": 1,
    "submit": 1
   },
   {

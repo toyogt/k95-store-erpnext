@@ -1,0 +1,147 @@
+{%- set is_return = doc.is_return -%}
+{%- set company_doc = frappe.get_doc("Company", doc.company) if doc.company else none -%}
+{%- set addr_name = frappe.db.get_value("Dynamic Link", {"link_doctype": "Company", "link_name": doc.company, "parenttype": "Address"}, "parent") if doc.company else "" -%}
+{%- set addr = frappe.db.get_value("Address", addr_name, ["address_line1", "address_line2", "city", "state", "pincode", "gstin", "gst_state", "gst_state_number", "phone", "email_id"], as_dict=True) if addr_name else {} -%}
+{%- set supplier_addr = frappe.db.get_value("Address", doc.supplier_address, ["address_line1", "address_line2", "city", "state", "pincode", "gstin", "gst_state_number"], as_dict=True) if doc.supplier_address else {} -%}
+{%- set po_names = [] -%}
+{%- for row in doc.items or [] -%}
+	{%- if row.purchase_order and row.purchase_order not in po_names -%}
+		{%- set _ = po_names.append(row.purchase_order) -%}
+	{%- endif -%}
+{%- endfor -%}
+{%- set logo = (company_doc.company_logo if company_doc and company_doc.company_logo else "/files/toyo kombucha logo.png") -%}
+{%- set fssai = "" -%}
+{%- set msme = "" -%}
+{%- if company_doc -%}
+	{%- set fssai = company_doc.get("fssai_license_no") or company_doc.get("custom_fssai_number") or "" -%}
+	{%- set msme = company_doc.get("msme_registration_number") or company_doc.get("custom_msme_number") or "" -%}
+{%- endif -%}
+<div class="k95-doc">
+	<div class="doc-title">{% if is_return %}Purchase Return{% else %}Goods Receipt{% endif %}</div>
+	<table class="header-table">
+		<tr>
+			<td rowspan="4" style="width: 55%;">
+				{% if logo %}<img src="{{ logo }}" class="header-logo">{% endif %}
+				<div class="company-info">
+					<strong>{{ doc.company }}</strong><br>
+					{% if addr and addr.address_line1 %}{{ addr.address_line1 }}{% if addr.address_line2 %} {{ addr.address_line2 }}{% endif %}<br>{% endif %}
+					{% if addr and (addr.city or addr.state) %}{{ addr.city }}{% if addr.state %}, {{ addr.state }}{% endif %}{% if addr.pincode %} {{ addr.pincode }}{% endif %}<br>{% endif %}
+					{% if fssai %}Fssai Number: {{ fssai }}<br>{% endif %}
+					{% if addr and addr.phone %}Mobile No. {{ addr.phone }}<br>{% endif %}
+					{% if msme %}MSME No. {{ msme }}<br>{% endif %}
+					GSTIN/UIN: {{ (addr.gstin if addr else "") or (company_doc.tax_id if company_doc else "") or "—" }}<br>
+					{% if addr and (addr.gst_state or addr.state) %}State Name : {{ addr.gst_state or addr.state }}{% if addr.gst_state_number %}, Code : {{ addr.gst_state_number }}{% endif %}<br>{% endif %}
+					{% if addr and addr.email_id %}E-Mail : {{ addr.email_id }}{% endif %}
+				</div>
+			</td>
+			<td style="width: 25%;"><span class="label">{% if is_return %}Return No.{% else %}GRN No.{% endif %}</span><span class="value">{{ doc.name }}</span></td>
+			<td style="width: 20%;"><span class="label">Dated</span><span class="value">{{ frappe.utils.formatdate(doc.posting_date, "dd/MM/yyyy") if doc.posting_date else "—" }}</span></td>
+		</tr>
+		<tr>
+			<td><span class="label">Invoice No.</span><span class="value">{{ doc.custom_invoice_number or doc.bill_no or "—" }}</span></td>
+			<td><span class="label">Invoice Date</span><span class="value">{{ frappe.utils.formatdate(doc.custom_invoice_date or doc.bill_date, "dd/MM/yyyy") if (doc.custom_invoice_date or doc.bill_date) else "—" }}</span></td>
+		</tr>
+		<tr>
+			<td><span class="label">Arrival</span><span class="value">{{ doc.custom_arrival_type or "—" }}</span></td>
+			<td><span class="label">Gate Entry</span><span class="value">{{ doc.custom_gate_entry or "—" }}</span></td>
+		</tr>
+		<tr>
+			<td><span class="label">Purchase Order</span><span class="value">{{ po_names|join(", ") if po_names else "—" }}</span></td>
+			<td><span class="label">{% if is_return %}Return Against{% else %}Material Request{% endif %}</span><span class="value">{% if is_return %}{{ doc.return_against or "—" }}{% else %}{{ doc.custom_material_request or "—" }}{% endif %}</span></td>
+		</tr>
+		<tr>
+			<td colspan="3" class="party">
+				<strong>Supplier</strong><br>
+				<strong>{{ doc.supplier_name or doc.supplier or "—" }}</strong><br>
+				{% if supplier_addr and supplier_addr.address_line1 %}
+					{{ supplier_addr.address_line1 }}{% if supplier_addr.address_line2 %} {{ supplier_addr.address_line2 }}{% endif %}<br>
+					{{ supplier_addr.city or "" }}{% if supplier_addr.state %}, {{ supplier_addr.state }}{% endif %} {{ supplier_addr.pincode or "" }}<br>
+					{% if supplier_addr.gstin %}GSTIN/UIN: {{ supplier_addr.gstin }}{% if supplier_addr.gst_state_number %}<br>State Code: {{ supplier_addr.gst_state_number }}{% endif %}{% endif %}
+				{% endif %}
+			</td>
+		</tr>
+	</table>
+	<table class="items">
+		<thead>
+			<tr>
+				<th style="width: 5%;">S.N.</th>
+				<th style="width: 42%;">Description of Goods</th>
+				<th style="width: 12%;">HSN/SAC</th>
+				<th style="width: 12%;">Quantity</th>
+				<th style="width: 9%;">Rate</th>
+				<th style="width: 7%;">per</th>
+				<th style="width: 13%;">Amount</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for item in doc.items or [] %}
+			<tr{% if loop.last and not doc.taxes %} class="tail"{% endif %}>
+				<td class="text-center">{{ loop.index }}</td>
+				<td class="text-left">
+					{{ item.item_name or item.item_code }}
+					<div class="sub">{{ item.warehouse or "" }}{% if item.batch_no or item.custom_lot_id %} · {{ item.batch_no or item.custom_lot_id }}{% endif %}</div>
+				</td>
+				<td class="text-center">{{ item.gst_hsn_code or "—" }}</td>
+				<td class="text-right">{{ item.qty }} {{ item.stock_uom or item.uom or "" }}</td>
+				<td class="text-right">{{ "%.2f"|format(item.rate or 0) }}</td>
+				<td class="text-center">{{ item.uom or item.stock_uom or "" }}</td>
+				<td class="text-right">{{ "%.2f"|format(item.amount or 0) }}</td>
+			</tr>
+			{% endfor %}
+			<tr>
+				<td></td><td></td><td></td><td></td><td></td><td></td>
+				<td class="text-right"><strong>{{ "%.2f"|format(doc.net_total or doc.total or 0) }}</strong></td>
+			</tr>
+			{% for tax in doc.taxes or [] %}
+			<tr>
+				<td></td>
+				<td class="text-right"><strong>{{ tax.description or tax.account_head }}</strong></td>
+				<td></td><td></td><td></td><td></td>
+				<td class="text-right"><strong>{{ "%.2f"|format(tax.tax_amount or 0) }}</strong></td>
+			</tr>
+			{% endfor %}
+			{% if doc.rounding_adjustment %}
+			<tr>
+				<td></td>
+				<td class="text-right"><strong>Round Off</strong></td>
+				<td></td><td></td><td></td><td></td>
+				<td class="text-right"><strong>{{ "%.2f"|format(doc.rounding_adjustment or 0) }}</strong></td>
+			</tr>
+			{% endif %}
+			<tr class="total">
+				<td></td>
+				<td class="text-left">Total</td>
+				<td></td>
+				<td class="text-right">{{ doc.total_qty or "" }}</td>
+				<td></td><td></td>
+				<td class="text-right">{{ "%.2f"|format(doc.rounded_total or doc.grand_total or 0) }}</td>
+			</tr>
+		</tbody>
+	</table>
+	<div class="words"><strong>Amount Chargeable (in words): </strong>{{ doc.in_words or "—" }}</div>
+	{% if doc.custom_grn_note or doc.remarks %}
+	<div class="remarks"><strong>Remarks : </strong>{{ doc.custom_grn_note or doc.remarks }}</div>
+	{% endif %}
+	<table class="footer-table">
+		<tr>
+			<td style="width: 58%;">
+				<div class="declaration">
+					<strong>Declaration</strong><br>
+					{% if is_return %}
+					We declare that the goods listed above are being returned to the supplier.
+					{% else %}
+					We declare that the goods listed above were received at the quantities and rates shown.
+					{% endif %}
+				</div>
+			</td>
+			<td style="width: 42%;">
+				<div class="sign-block">
+					<div>for {{ doc.company }}</div>
+					<div class="sign-line"></div>
+					<div class="signatory">Authorised Signatory</div>
+				</div>
+			</td>
+		</tr>
+	</table>
+	<div class="foot">{% if is_return %}This is a Computer Generated Purchase Return{% else %}This is a Computer Generated Goods Receipt{% endif %}</div>
+</div>

@@ -1,14 +1,14 @@
 # Store Transfer
 
-Moves one lot from one location to another with a Material Transfer. This is not putaway.
+Moves one lot after putaway. Choosing the lot fills the item, the item name, the warehouse, the bin, and the quantity on hand. In Move to, you choose the warehouse, the bin, and how much of that quantity to transfer.
 
 ## Rules
 
-- From and To must be different warehouses.
+- From Warehouse and From Location come from the lot. From Warehouse lists only warehouses that still hold that lot.
+- To Warehouse and To Location are required. To Location lists bins in the chosen warehouse.
+- The same warehouse is allowed when the bin changes. A different warehouse posts the stock move. The lot id stays the same.
 - From cannot be the Receiving warehouse. Use Store Putaway to leave Receiving.
-- To must be active.
-- A pending-QC lot can move only to quarantine. A rejected or damaged lot can move only to a rejected location.
-- Quantity is at least 0.01 and cannot exceed on-hand at the source.
+- On Hand is the quantity in From Warehouse. Quantity to Transfer is in Move to. It starts as the full on-hand quantity and can be lowered. It cannot exceed on hand.
 
 ## Scenario
 

@@ -67,7 +67,7 @@ A purchase return does not create a landed cost voucher. The store hook skips ch
 
 Impact of submitting it: quantity leaves the source warehouse and enters the target warehouse. Value moves with the quantity. No new stock is received, and the supplier balance does not change.
 
-In this factory that button is not the normal next step after a GRN. Store Putaway is. Putaway posts the ledger directly and records the bin. A Stock Entry that tries to move stock out of Receiving is refused unless one of these is true:
+In this factory that button is not the normal next step after a GRN. Store Putaway is. Create → Store Putaway on the submitted GRN opens it with the lots, item names, and the full quantity still in Receiving. Putaway posts the ledger directly and records the bin. A Stock Entry that tries to move stock out of Receiving is refused unless one of these is true:
 
 - The lot is pending putaway and the target location type is storage.
 - The lot is pending QC or pending putaway and the target is rejected or quarantine.
@@ -95,22 +95,24 @@ Use it when a quality sample must be stored separately from the quantity that ca
 
 The store app does not add its own retention document. This button is standard ERPNext.
 
-## 5. Store Debit Note and Purchase Return
+## 5. Purchase Return Request and Purchase Return
 
-These answer different questions. A debit note is a claim about money. A purchase return is stock leaving back to the supplier.
+These answer different questions. The request is the store asking for a return. A purchase return is stock leaving back to the supplier.
 
-### Store Debit Note
+### Purchase Return Request
 
-A Store Debit Note (`SDN-.YYYY.-.#####`) is a claim for quantity that was billed but not accepted, or that was rejected. It is not an ERPNext Purchase Invoice debit note. It does not post accounts and it does not move stock. Status is Draft or Issued. The document is not submittable.
+A Purchase Return Request (`SDN-.YYYY.-.#####`, formerly Store Debit Note) is the store's request for quantity that was billed but not accepted, or that was rejected. It is not an ERPNext Purchase Invoice debit note. It does not post accounts and it does not move stock.
+
+Workflow is Draft, then Pending Verification, then Submitted. Submit needs remarks and at least one photo.
 
 It is created in two ways:
 
-- Automatically when a non-return GRN is submitted and short quantity plus rejected quantity is greater than zero. One draft is kept per GRN.
-- From the GRN button **Create Debit Note**, which opens that draft, or creates it if the quantities are still there.
+- Automatically when a non-return GRN is submitted and short quantity plus rejected quantity is greater than zero. One open request is kept per GRN.
+- From the GRN button **Purchase Return Request**, which opens that draft, or creates it if the quantities are still there.
 
-Each line amount is (short + rejected) × rate. Short is billed minus accepted minus rejected, when that result is positive. Rejected quantity is already in the Rejected warehouse. Short quantity was never received.
+Each line amount is (short + rejected) × rate. Short is billed minus accepted minus rejected, when that result is positive. Rejected quantity is already in the Rejected warehouse. Short quantity was never received. A line can also carry return quantity, warehouse, and lot.
 
-Use it when the supplier billed more than the store accepted and accounts or purchase need a record of the claim. Issuing it (status Issued) is that record. It does not reduce stock and it does not reduce the supplier ledger. A GRN with no short and no rejected quantity cannot create one.
+Use it when the store wants material sent back or the difference claimed. Submitting the request does not reduce stock and it does not reduce the supplier ledger. After it is submitted, Accounts uses **Create Purchase Return**. A GRN with no short and no rejected quantity cannot create one.
 
 ### Purchase Return
 
@@ -133,13 +135,13 @@ This is the store's own path for sending goods back. A manager must approve it. 
 
 - Quantity must be on hand at a storage or rejected location. Receiving is not allowed. Put the lot away, or into Rejected, first.
 - The created return is linked to the original GRN when the vendor return names one, and it keeps that GRN's gate entry.
-- It does not create a Store Debit Note.
+- It does not create a Purchase Return Request.
 
 ### When to use which
 
 | Situation | Use |
 |---|---|
-| Invoice qty is higher than accepted qty, or some qty was rejected, and purchase should claim the difference | Store Debit Note. Stock of the short qty was never received. Rejected qty stays in Rejected until someone returns it. |
+| Invoice qty is higher than accepted qty, or some qty was rejected, and the store should ask for a return | Purchase Return Request. Stock of the short qty was never received. Rejected qty stays in Rejected until Accounts creates the purchase return and that receipt is submitted. |
 | Received goods must physically go back to the supplier | Store Vendor Return after the lot is in storage or Rejected. That posts the Purchase Return. |
 | The whole GRN was a mistake and nothing has been put away | Cancel the GRN. That reverses Receiving. Do not also make a purchase return for the same quantity. |
 | The gate arrival should never have been received | Mark Closed or Cancel on the gate. Neither one returns stock. |
@@ -250,9 +252,9 @@ After putaway, the lot is not in Receiving. The GRN Purchase Return button still
 
 The stock document for every physical return is that Purchase Receipt. Store Vendor Return is only the store approval in front of it. Posting both for the same goods reduces the quantity twice.
 
-Store Debit Note today is `(short + rejected) × rate`. It does not reduce stock. Short quantity was never received, so it cannot be a purchase return. Rejected quantity, and good quantity being sent back, can.
+Purchase Return Request amount is `(short + rejected) × rate`. It does not reduce stock. Short quantity was never received, so it cannot be a purchase return. Rejected quantity, and good quantity being sent back, can.
 
-Built: the store writes the debit note, and Accounts uses Create Purchase Return on that note. The draft copies the rejected quantity, the rate, and the rejected warehouse. Stock drops when that purchase return is submitted. Short quantity stays on the note.
+The store writes the request. After it is submitted, Accounts uses Create Purchase Return. The draft copies the return quantity, the rate, the warehouse, and the lot. Stock drops when that purchase return is submitted. Short quantity stays on the request.
 
 ### What is an asset here
 
