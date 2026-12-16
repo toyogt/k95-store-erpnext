@@ -481,3 +481,11 @@ Store Stock Balance now shows supplier, unit cost, inwarded qty, on hand, value,
 
 Locked. One row is one lot in one warehouse. On Hand is the quantity there now. Inwarded is what entered that warehouse. Issued is what a Store Issue consumed. Value is On Hand times Unit Cost. GRN lots show the Purchase Receipt. Opening lots show the Store Opening Stock. The bin shows when a putaway, a transfer, or an opening stock recorded one.
 
+---
+
+## 16 Dec 2026 — Dev site
+
+k95_store `9907e27` is on https://dev-erpnext.k95foods.com. The dev database was backed up first as `20261216_132142-dev-erpnext_k95foods_com-database.sql.gz`. The production site was left as it was.
+
+Migrate dropped the Purchase Return Request form record because a leftover Store Debit Note folder was loaded in place of its Python file. Draft SDN-2026-00001 stayed in the database. That folder was removed, the form was loaded again, and the Purchase Return Request workflow is active. The draft is in Draft.
+
