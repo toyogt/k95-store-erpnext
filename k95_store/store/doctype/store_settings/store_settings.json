@@ -15,7 +15,23 @@
   "auto_approve_return_percent",
   "auto_approve_return_qty",
   "float_epsilon",
-  "landed_cost_account"
+  "landed_cost_account",
+  "issue_section",
+  "near_expiry_days",
+  "production_wip_warehouse",
+  "labelling_wip_warehouse",
+  "store_priorities",
+  "names_section",
+  "serial_prefix",
+  "serial_digits",
+  "lot_prefix",
+  "opening_lot_prefix",
+  "label_section",
+  "qr_label_width_mm",
+  "qr_label_height_mm",
+  "location_code_pattern",
+  "workflow_state",
+  "active_snapshot"
  ],
  "fields": [
   {
@@ -88,11 +104,116 @@
    "fieldtype": "Link",
    "label": "Landed Cost Account",
    "options": "Account"
+  },
+  {
+   "fieldname": "issue_section",
+   "fieldtype": "Section Break",
+   "label": "Issue"
+  },
+  {
+   "fieldname": "near_expiry_days",
+   "fieldtype": "Int",
+   "label": "Near Expiry Warning Days",
+   "default": "3",
+   "description": "Lots inside this many days still can be picked. The pick shows a warning. Expired lots are left out."
+  },
+  {
+   "fieldname": "production_wip_warehouse",
+   "fieldtype": "Link",
+   "label": "Production WIP",
+   "options": "Warehouse",
+   "description": "Ingredient lines are taken from here first. This is its own warehouse."
+  },
+  {
+   "fieldname": "labelling_wip_warehouse",
+   "fieldtype": "Link",
+   "label": "Labelling WIP",
+   "options": "Warehouse",
+   "description": "Packaging lines are taken from here first. This is its own warehouse."
+  },
+  {
+   "fieldname": "store_priorities",
+   "fieldtype": "Table",
+   "label": "Store Priority",
+   "options": "Store Priority",
+   "description": "1 is used first. A row for All applies to every line."
+  },
+  {
+   "fieldname": "names_section",
+   "fieldtype": "Section Break",
+   "label": "Names"
+  },
+  {
+   "fieldname": "serial_prefix",
+   "fieldtype": "Data",
+   "label": "Production Serial Prefix",
+   "default": "PS",
+   "description": "Serials look like PS-20261217-0001."
+  },
+  {
+   "fieldname": "serial_digits",
+   "fieldtype": "Int",
+   "label": "Serial Digits",
+   "default": "4"
+  },
+  {
+   "fieldname": "lot_prefix",
+   "fieldtype": "Data",
+   "label": "Lot Prefix",
+   "default": "LOT",
+   "description": "GRN lots start with this prefix."
+  },
+  {
+   "fieldname": "opening_lot_prefix",
+   "fieldtype": "Data",
+   "label": "Opening Lot Prefix",
+   "default": "LOT-OPEN",
+   "description": "Opening lots start with this prefix."
+  },
+  {
+   "fieldname": "label_section",
+   "fieldtype": "Section Break",
+   "label": "Labels and location"
+  },
+  {
+   "fieldname": "qr_label_width_mm",
+   "fieldtype": "Float",
+   "label": "QR Label Width mm",
+   "default": "100",
+   "description": "Putaway lot label width. The QR carries item, lot, and location."
+  },
+  {
+   "fieldname": "qr_label_height_mm",
+   "fieldtype": "Float",
+   "label": "QR Label Height mm",
+   "default": "150"
+  },
+  {
+   "fieldname": "location_code_pattern",
+   "fieldtype": "Data",
+   "label": "Location Code Pattern",
+   "default": "{warehouse}-{floor}-{section}-{rack}-{slab}-{place}",
+   "description": "How a bin code is built, for example WH1-F1-S1-R1."
+  },
+  {
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "label": "Status",
+   "options": "Workflow State",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "active_snapshot",
+   "fieldtype": "Long Text",
+   "label": "Active Snapshot",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-12-17 17:40:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Settings",

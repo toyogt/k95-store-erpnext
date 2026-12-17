@@ -489,3 +489,17 @@ k95_store `9907e27` is on https://dev-erpnext.k95foods.com. The dev database was
 
 Migrate dropped the Purchase Return Request form record because a leftover Store Debit Note folder was loaded in place of its Python file. Draft SDN-2026-00001 stayed in the database. That folder was removed, the form was loaded again, and the Purchase Return Request workflow is active. The draft is in Draft.
 
+---
+
+## 16 Dec 2026 — Production Issue Request workflow
+
+Production Issue Request status is the Workflow. The serial is assigned as PS-YYYYMMDD-####. The requester chooses the finished item and one active recipe version. Recipe lines are Ingredient or Packaging. After the store starts picking, each line shows the cost of the lots that were chosen. The picker confirms the location code, the item, and the lot. Quality attaches a photo and approves. Issue then posts the Store Issue and reduces those lots. The old Store buttons are the workflow actions Ask Store, Accept, Start Picking, Confirm Pick, Send to Quality, Approve, and Issue.
+
+---
+
+## 17 Dec 2026 — Packing, partial lines, and Store Settings
+
+Start Packing suggests lots and does not reserve them. Mark Packed reserves from live stock. A short lot takes the remainder from the next eligible lot. Issued lines are skipped on the next round. A partial line is Partially Issue until the quantity is complete, and it needs a remark on that line before issue. Fill rate is issued lines against requested lines. Ingredients and packaging are two tables. Quality sees the recipe. After approval the lots stay as they are. Cancel releases an unissued reservation. Return puts issued quantity back on those lots. Close needs a Store Manager remark.
+
+Store Settings holds lot priority, store priority, the WIP warehouses, the serial and lot patterns, the label size, and the location-code pattern. Its workflow is Draft and Active. The floor keeps the last activated copy while a revision is in Draft. Store WIP Entry adds usable leftover quantity onto the same lot in Production WIP or Labelling WIP.
+

@@ -6,6 +6,23 @@ from k95_store.constants import FROZEN_LOT_STATUSES, HELD_LOT_STATUSES, OPENING_
 from k95_store.stock.utils import epsilon, get_receiving_warehouse, qty_zero
 
 
+def _name_rules():
+	try:
+		from k95_store.store.doctype.store_settings.store_settings import get_rules
+
+		return get_rules()
+	except Exception:
+		return frappe._dict()
+
+
+def _lot_prefix():
+	return (_name_rules().get("lot_prefix") or "LOT").strip() or "LOT"
+
+
+def _opening_prefix():
+	return (_name_rules().get("opening_lot_prefix") or "LOT-OPEN").strip() or "LOT-OPEN"
+
+
 def item_initials(item_code):
 	name = frappe.db.get_value("Item", item_code, "item_name") if item_code else None
 	letters = "".join(ch for ch in (name or item_code or "ITEM").upper() if ch.isalnum())
@@ -19,7 +36,7 @@ def next_opening_lot_id(item_code, source="Item Name"):
 		token = _lot_token(item_code or "ITEM")
 	else:
 		token = item_initials(item_code)
-	prefix = f"LOT-OPEN-{day}-{token}-"
+	prefix = f"{_opening_prefix()}-{day}-{token}-"
 	existing = frappe.get_all("Batch", filters={"batch_id": ["like", f"{prefix}%"]}, pluck="batch_id")
 	seq = 0
 	for batch_id in existing:
@@ -37,9 +54,9 @@ def _lot_token(value):
 def next_lot_id(opening=False, item_code=None):
 	day = nowdate().replace("-", "")
 	if opening:
-		prefix = f"LOT-OPEN-{day}-"
+		prefix = f"{_opening_prefix()}-{day}-"
 	else:
-		prefix = f"LOT-{day}-{item_initials(item_code)}-"
+		prefix = f"{_lot_prefix()}-{day}-{item_initials(item_code)}-"
 	existing = frappe.get_all("Batch", filters={"batch_id": ["like", f"{prefix}%"]}, pluck="batch_id")
 	seq = 0
 	for batch_id in existing:

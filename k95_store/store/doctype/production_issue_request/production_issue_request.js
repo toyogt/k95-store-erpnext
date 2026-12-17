@@ -1,11 +1,48 @@
 frappe.ui.form.on("Production Issue Request", {
+	setup(frm) {
+		frm.set_query("finished_item", () => ({
+			query: "k95_store.store.doctype.production_issue_request.production_issue_request.finished_item_query",
+		}));
+		frm.set_query("bom", () => ({
+			filters: {
+				item: frm.doc.finished_item || "__none",
+				is_active: 1,
+				docstatus: 1,
+			},
+		}));
+		frm.set_query("qc_user", () => ({
+			query: "k95_store.store.doctype.production_issue_request.production_issue_request.quality_user_query",
+		}));
+	},
+
 	refresh(frm) {
-		if (frm.is_new()) {
-			return;
+		if (frm.is_new() && !frm.doc.production_serial) {
+			frappe.call({
+				method: "k95_store.store.doctype.production_issue_request.production_issue_request.next_production_serial_preview",
+				callback(r) {
+					if (r.message && frm.is_new() && !frm.doc.production_serial) {
+						frm.set_value("production_serial", r.message);
+					}
+				},
+			});
 		}
-		frm.add_custom_button(__("Send to Store"), () => act("send_to_store", frm), __("Store"));
-		frm.add_custom_button(__("Auto fill lots (FEFO)"), () => act("start_picking", frm), __("Store"));
-		frm.add_custom_button(__("Prepare Pick"), () => act("issue_to_production", frm), __("Store"));
+
+		const picking = frm.doc.workflow_state === "Picking";
+		const lots_frozen = ["With Quality", "Approved", "Issued", "Partially Issue", "Closed"].includes(
+			frm.doc.workflow_state
+		);
+		if (frm.fields_dict.picks) {
+			["confirm_item", "confirm_lot", "confirm_location"].forEach((fieldname) => {
+				frm.fields_dict.picks.grid.update_docfield_property(fieldname, "read_only", picking ? 0 : 1);
+			});
+			frm.fields_dict.picks.grid.update_docfield_property("lot_id", "read_only", lots_frozen ? 1 : 0);
+		}
+		const assign_quality = ["Picking", "Pick Confirmed"].includes(frm.doc.workflow_state);
+		frm.set_df_property("qc_user", "read_only", assign_quality ? 0 : 1);
+		if (frm.fields_dict.proofs) {
+			const proving = frm.doc.workflow_state === "With Quality";
+			frm.fields_dict.proofs.grid.update_docfield_property("image", "read_only", proving ? 0 : 1);
+		}
 
 		frm.add_custom_button(__("Picklist"), () => print_fmt(frm, "Production Picklist"), __("Print"));
 		frm.add_custom_button(__("Request"), () => print_fmt(frm, "Production Issue Request"), __("Print"));
@@ -17,16 +54,13 @@ frappe.ui.form.on("Production Issue Request", {
 			}, __("Print"));
 		}
 	},
-});
 
-function act(fn, frm) {
-	frappe.call({
-		method: `k95_store.store.doctype.production_issue_request.production_issue_request.${fn}`,
-		args: { name: frm.doc.name },
-		freeze: true,
-		callback: () => frm.reload_doc(),
-	});
-}
+	finished_item(frm) {
+		if (frm.doc.bom) {
+			frm.set_value("bom", "");
+		}
+	},
+});
 
 function print_fmt(frm, format) {
 	if (!window.k95_store || !k95_store.label) {

@@ -105,8 +105,8 @@ def get_putaway_date(batch_no, warehouse):
 	return date[0][0] if date and date[0][0] else None
 
 
-def suggest_issue_allocations(item_code, qty, warehouse=None, allow_short=False):
-	"""FEFO across lots, then FIFO by putaway_date inside a lot."""
+def suggest_issue_allocations(item_code, qty, warehouse=None, allow_short=False, warehouse_order=None, exclude_lots=None):
+	"""FEFO across lots, then FIFO by putaway date. warehouse_order is tried first, then the rest."""
 	needed = flt(qty)
 	if needed <= epsilon():
 		return []
@@ -114,9 +114,17 @@ def suggest_issue_allocations(item_code, qty, warehouse=None, allow_short=False)
 	balances = get_available_balances(item_code=item_code)
 	if warehouse:
 		balances = [row for row in balances if row.warehouse == warehouse]
+	skipped = set(exclude_lots or [])
+	if skipped:
+		balances = [row for row in balances if row.lot_id not in skipped]
+	order = list(warehouse_order or [])
+
+	def _rank(name):
+		return order.index(name) if name in order else len(order)
 
 	balances.sort(
 		key=lambda row: (
+			_rank(row.warehouse),
 			getdate(row.expiry_date) if row.expiry_date else getdate("9999-12-31"),
 			row.putaway_date or row.creation or getdate("9999-12-31"),
 			row.lot_id,
@@ -214,11 +222,10 @@ def pending_putaway_queue():
 
 
 def _expiry_blocks(batch):
-	"""Skip a lot inside 3 days of expiry unless quality set a use-until date that is still open."""
+	"""Skip a lot that is already expired unless quality set a use-until date that is still open."""
 	if not batch or not batch.get("expiry_date"):
 		return False
-	days_left = date_diff(getdate(batch.expiry_date), getdate(nowdate()))
-	if days_left >= 3:
+	if getdate(batch.expiry_date) >= getdate(nowdate()):
 		return False
 	allowed = batch.get("custom_use_until_date")
 	return not (allowed and getdate(allowed) >= getdate(nowdate()))

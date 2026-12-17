@@ -5,6 +5,7 @@
  "engine": "InnoDB",
  "field_order": [
   "item_code",
+  "material_type",
   "recipe_uom",
   "recipe_quantity",
   "uom",
@@ -13,7 +14,10 @@
   "display_uom",
   "issue_quantity",
   "issued_quantity",
-  "lot_allocations"
+  "lot_allocations",
+  "line_cost",
+  "line_status",
+  "partial_remark"
  ],
  "fields": [
   {
@@ -22,6 +26,14 @@
    "label": "Item",
    "options": "Item",
    "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "material_type",
+   "fieldtype": "Select",
+   "label": "Material",
+   "options": "Ingredient\nPackaging",
+   "read_only": 1,
    "in_list_view": 1
   },
   {
@@ -83,11 +95,34 @@
    "fieldname": "lot_allocations",
    "fieldtype": "Small Text",
    "label": "Lot Allocations"
+  },
+  {
+   "fieldname": "line_cost",
+   "fieldtype": "Currency",
+   "label": "Line Cost",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "Cost of the lots chosen for this line."
+  },
+  {
+   "fieldname": "line_status",
+   "fieldtype": "Select",
+   "label": "Line Status",
+   "options": "Open\nPartially Issue\nIssued",
+   "default": "Open",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "partial_remark",
+   "fieldtype": "Small Text",
+   "label": "Partial Remark",
+   "description": "Required on a short line before that line is issued."
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-12-17 17:45:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Production Issue Request Item",

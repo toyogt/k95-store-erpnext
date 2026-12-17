@@ -14,6 +14,14 @@ One setup record for the site. GRN, putaway, issue, and returns read it. If comp
 | Auto Approve Return Percent | Default 5. A stock return above this share of the issued quantity needs a manager. |
 | Auto Approve Return Qty | Default 2. A stock return above this quantity needs a manager. |
 | Landed Cost Account | Required before a freight or unloading charge becomes a landed cost voucher. |
+| Production WIP / Labelling WIP | Warehouses of their own. Ingredient lines are taken from Production WIP first. Packaging lines are taken from Labelling WIP first. |
+| Store Priority | Extra warehouses, priority 1 first. |
+| Near Expiry Warning Days | Default 3. The lot can still be picked. Expired lots are left out. |
+| Production Serial Prefix and Digits | Default PS and 4, so a serial looks like PS-20261217-0001. |
+| Lot Prefix / Opening Lot Prefix | Defaults LOT and LOT-OPEN. |
+| QR label size and Location Code Pattern | Putaway label size, and the bin pattern warehouse-floor-section-rack-slab-place. |
+
+Status is the Workflow. Draft is an edit. Active is the copy packing, putaway, serials, and lot names follow. Revise returns to Draft and the floor keeps the last activated copy until Activate.
 
 ## Scenario
 

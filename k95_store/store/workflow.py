@@ -402,6 +402,252 @@ def ensure_opening_stock_workflow():
 	_map_opening_stock_states()
 
 
+PIR_EDIT_ROLES = {
+	"Draft": ["Production Requester", "Store Manager", "System Manager"],
+	"With Store": ["Store User", "Store Manager", "System Manager"],
+	"Accepted": ["Store User", "Store Manager", "System Manager"],
+	"Picking": ["Store User", "Store Manager", "System Manager"],
+	"Packed": ["Store User", "Store Manager", "System Manager"],
+	"With Quality": ["Quality Officer", "System Manager"],
+	"Approved": ["Store User", "Store Manager", "System Manager"],
+	"Partially Issue": ["Store User", "Store Manager", "System Manager"],
+	"Issued": ["Store Manager", "System Manager"],
+	"Closed": ["Store Manager", "System Manager"],
+	"Cancelled": ["Store Manager", "System Manager"],
+}
+
+PIR_STATE_STYLE = {
+	"Draft": "Warning",
+	"With Store": "Info",
+	"Accepted": "Info",
+	"Picking": "Warning",
+	"Packed": "Primary",
+	"With Quality": "Info",
+	"Approved": "Success",
+	"Partially Issue": "Warning",
+	"Issued": "Success",
+	"Closed": "Inverse",
+	"Cancelled": "Danger",
+}
+
+PIR_TRANSITIONS = [
+	("Draft", "Ask Store", "With Store", "Production Requester", None),
+	("Draft", "Ask Store", "With Store", "Store Manager", None),
+	("Draft", "Ask Store", "With Store", "System Manager", None),
+	("Draft", "Cancel", "Cancelled", "Store Manager", None),
+	("Draft", "Cancel", "Cancelled", "System Manager", None),
+	("With Store", "Accept", "Accepted", "Store User", None),
+	("With Store", "Accept", "Accepted", "Store Manager", None),
+	("With Store", "Accept", "Accepted", "System Manager", None),
+	("With Store", "Send Back", "Draft", "Store Manager", None),
+	("With Store", "Send Back", "Draft", "System Manager", None),
+	("With Store", "Cancel", "Cancelled", "Store Manager", None),
+	("With Store", "Cancel", "Cancelled", "System Manager", None),
+	("Accepted", "Start Packing", "Picking", "Store User", None),
+	("Accepted", "Start Packing", "Picking", "Store Manager", None),
+	("Accepted", "Start Packing", "Picking", "System Manager", None),
+	("Accepted", "Cancel", "Cancelled", "Store Manager", None),
+	("Accepted", "Cancel", "Cancelled", "System Manager", None),
+	("Picking", "Mark Packed", "Packed", "Store User", None),
+	("Picking", "Mark Packed", "Packed", "Store Manager", None),
+	("Picking", "Mark Packed", "Packed", "System Manager", None),
+	("Picking", "Cancel", "Cancelled", "Store Manager", None),
+	("Picking", "Cancel", "Cancelled", "System Manager", None),
+	("Packed", "Send to Quality", "With Quality", "Store User", "doc.qc_user"),
+	("Packed", "Send to Quality", "With Quality", "Store Manager", "doc.qc_user"),
+	("Packed", "Send to Quality", "With Quality", "System Manager", "doc.qc_user"),
+	("Packed", "Cancel", "Cancelled", "Store Manager", None),
+	("Packed", "Cancel", "Cancelled", "System Manager", None),
+	("With Quality", "Approve", "Approved", "Quality Officer", None),
+	("With Quality", "Approve", "Approved", "System Manager", None),
+	("With Quality", "Send Back", "Picking", "Quality Officer", None),
+	("With Quality", "Send Back", "Picking", "System Manager", None),
+	("Approved", "Issue", "Issued", "Store User", "not doc.will_partial"),
+	("Approved", "Issue", "Issued", "Store Manager", "not doc.will_partial"),
+	("Approved", "Issue", "Issued", "System Manager", "not doc.will_partial"),
+	("Approved", "Issue", "Partially Issue", "Store User", "doc.will_partial"),
+	("Approved", "Issue", "Partially Issue", "Store Manager", "doc.will_partial"),
+	("Approved", "Issue", "Partially Issue", "System Manager", "doc.will_partial"),
+	("Partially Issue", "Start Packing", "Picking", "Store User", None),
+	("Partially Issue", "Start Packing", "Picking", "Store Manager", None),
+	("Partially Issue", "Start Packing", "Picking", "System Manager", None),
+	("Partially Issue", "Return", "Accepted", "Store Manager", None),
+	("Partially Issue", "Return", "Accepted", "System Manager", None),
+	("Partially Issue", "Close", "Closed", "Store Manager", "doc.close_remarks"),
+	("Partially Issue", "Close", "Closed", "System Manager", "doc.close_remarks"),
+	("Issued", "Return", "Accepted", "Store Manager", None),
+	("Issued", "Return", "Accepted", "System Manager", None),
+	("Issued", "Close", "Closed", "Store Manager", "doc.close_remarks"),
+	("Issued", "Close", "Closed", "System Manager", "doc.close_remarks"),
+]
+
+
+def ensure_production_issue_workflow():
+	"""Requester asks, store accepts and picks, picker confirms the bin, quality approves, store issues."""
+	if not frappe.db.exists("DocType", "Workflow"):
+		return
+	if not frappe.db.exists("DocType", "Production Issue Request"):
+		return
+	if not frappe.get_meta("Production Issue Request").has_field("workflow_state"):
+		return
+	frappe.clear_cache(doctype="Production Issue Request")
+	for state, style in PIR_STATE_STYLE.items():
+		_ensure_named("Workflow State", "workflow_state_name", state, {"style": style})
+	for _state, action, _next, _role, *_rest in PIR_TRANSITIONS:
+		_ensure_named("Workflow Action Master", "workflow_action_name", action)
+
+	workflow_name = "Production Issue Request"
+	if frappe.db.exists("Workflow", workflow_name):
+		doc = frappe.get_doc("Workflow", workflow_name)
+	else:
+		doc = frappe.new_doc("Workflow")
+		doc.workflow_name = workflow_name
+
+	doc.document_type = "Production Issue Request"
+	doc.is_active = 1
+	doc.override_status = 1
+	doc.send_email_alert = 0
+	doc.workflow_state_field = "workflow_state"
+	doc.set("states", [])
+	doc.set("transitions", [])
+	for state, roles in PIR_EDIT_ROLES.items():
+		for role in roles:
+			if not frappe.db.exists("Role", role):
+				continue
+			doc.append(
+				"states",
+				{
+					"state": state,
+					"doc_status": "0",
+					"allow_edit": role,
+				},
+			)
+	for state, action, next_state, role, condition in PIR_TRANSITIONS:
+		if not frappe.db.exists("Role", role):
+			continue
+		doc.append(
+			"transitions",
+			{
+				"state": state,
+				"action": action,
+				"next_state": next_state,
+				"allowed": role,
+				"allow_self_approval": 1,
+				"condition": condition,
+			},
+		)
+	doc.save(ignore_permissions=True)
+	_map_production_issue_states()
+
+
+def _map_production_issue_states():
+	"""This request is not submittable, so a new workflow would mark every row Draft."""
+	if not frappe.db.has_column("Production Issue Request", "workflow_state"):
+		return
+	frappe.db.sql(
+		"""
+		update `tabProduction Issue Request`
+		set workflow_state = case
+			when status in ('cancelled', 'deleted') then 'Cancelled'
+			when status in ('issued', 'closed') then 'Issued'
+			when status = 'picking_done' then 'Pick Confirmed'
+			when status in ('picking', 'partially_issued') then 'Picking'
+			when status = 'accepted' then 'Accepted'
+			when status = 'sent_to_store' then 'With Store'
+			else 'Draft'
+		end
+		where ifnull(workflow_state, '') in ('', 'Draft')
+			and ifnull(status, 'draft') not in ('draft', 'open', '', 'corrected')
+		"""
+	)
+
+
+SETTINGS_ROLES = {
+	"Draft": ["Store Manager", "System Manager"],
+	"Active": ["Store Manager", "System Manager"],
+}
+
+SETTINGS_TRANSITIONS = [
+	("Draft", "Activate", "Active", "Store Manager"),
+	("Draft", "Activate", "Active", "System Manager"),
+	("Active", "Revise", "Draft", "Store Manager"),
+	("Active", "Revise", "Draft", "System Manager"),
+]
+
+
+def ensure_store_settings_workflow():
+	"""Draft edits stay off the floor until Activate. Revise returns to the last active copy."""
+	if not frappe.db.exists("DocType", "Workflow"):
+		return
+	if not frappe.db.exists("DocType", "Store Settings"):
+		return
+	if not frappe.get_meta("Store Settings").has_field("workflow_state"):
+		return
+	# A Single has no table. Workflow still updates tabStore Settings on save.
+	if not frappe.db.table_exists("Store Settings"):
+		frappe.db.sql_ddl(
+			"""create table `tabStore Settings` (
+				`name` varchar(140) not null primary key,
+				`workflow_state` varchar(140),
+				`docstatus` int not null default 0
+			) ENGINE=InnoDB"""
+		)
+	frappe.clear_cache(doctype="Store Settings")
+	for state, style in {"Draft": "Warning", "Active": "Success"}.items():
+		_ensure_named("Workflow State", "workflow_state_name", state, {"style": style})
+	for _state, action, _next, _role in SETTINGS_TRANSITIONS:
+		_ensure_named("Workflow Action Master", "workflow_action_name", action)
+
+	workflow_name = "Store Settings"
+	if frappe.db.exists("Workflow", workflow_name):
+		doc = frappe.get_doc("Workflow", workflow_name)
+	else:
+		doc = frappe.new_doc("Workflow")
+		doc.workflow_name = workflow_name
+	doc.document_type = "Store Settings"
+	doc.is_active = 1
+	doc.override_status = 1
+	doc.send_email_alert = 0
+	doc.workflow_state_field = "workflow_state"
+	doc.set("states", [])
+	doc.set("transitions", [])
+	for state, roles in SETTINGS_ROLES.items():
+		for role in roles:
+			if not frappe.db.exists("Role", role):
+				continue
+			doc.append("states", {"state": state, "doc_status": "0", "allow_edit": role})
+	for state, action, next_state, role in SETTINGS_TRANSITIONS:
+		if not frappe.db.exists("Role", role):
+			continue
+		doc.append(
+			"transitions",
+			{
+				"state": state,
+				"action": action,
+				"next_state": next_state,
+				"allowed": role,
+				"allow_self_approval": 1,
+			},
+		)
+	doc.save(ignore_permissions=True)
+	if frappe.db.exists("DocType", "Store Settings"):
+		state = frappe.db.get_single_value("Store Settings", "workflow_state")
+		snapshot = frappe.db.get_single_value("Store Settings", "active_snapshot")
+		if not state:
+			frappe.db.set_single_value("Store Settings", "workflow_state", "Active")
+		if not snapshot:
+			from k95_store.store.doctype.store_settings.store_settings import _snapshot_json
+
+			settings = frappe.get_single("Store Settings")
+			frappe.db.set_value(
+				"Store Settings",
+				"Store Settings",
+				"active_snapshot",
+				_snapshot_json(settings),
+				update_modified=False,
+			)
+
+
 def _map_opening_stock_states():
 	if not frappe.db.has_column("Store Opening Stock", "workflow_state"):
 		return

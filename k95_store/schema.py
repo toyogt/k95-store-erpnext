@@ -15,14 +15,18 @@ def run():
 	from k95_store.store.workflow import (
 		ensure_gate_entry_workflow,
 		ensure_opening_stock_workflow,
+		ensure_production_issue_workflow,
 		ensure_purchase_receipt_workflow,
 		ensure_purchase_return_request_workflow,
+		ensure_store_settings_workflow,
 	)
 
 	ensure_gate_entry_workflow()
 	ensure_opening_stock_workflow()
+	ensure_production_issue_workflow()
 	ensure_purchase_receipt_workflow()
 	ensure_purchase_return_request_workflow()
+	ensure_store_settings_workflow()
 	frappe.clear_cache()
 
 
@@ -204,6 +208,16 @@ def ensure_custom_fields():
 				"Bottles per Batch",
 				"Float",
 				description="Expected finished bottles from one batch (net yield), for example 3700. Bottle/cap material lines can be higher for wastage (e.g. 4000).",
+			),
+		],
+		"BOM Item": [
+			_field(
+				"custom_material_role",
+				"Material",
+				"Select",
+				options="Ingredient\nPackaging",
+				in_list_view=1,
+				description="Ingredient or packaging on this recipe line. The production request copies it.",
 			),
 		],
 		"Batch": [

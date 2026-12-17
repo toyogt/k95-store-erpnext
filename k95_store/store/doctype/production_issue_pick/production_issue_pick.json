@@ -1,0 +1,138 @@
+{
+ "actions": [],
+ "creation": "2026-12-16 16:40:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "material_type",
+  "lot_id",
+  "location",
+  "location_code",
+  "quantity",
+  "unit_cost",
+  "amount",
+  "reservation",
+  "confirm_location",
+  "confirm_item",
+  "confirm_lot",
+  "verified"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "read_only": 1,
+   "fetch_from": "item_code.item_name"
+  },
+  {
+   "fieldname": "material_type",
+   "fieldtype": "Select",
+   "label": "Material",
+   "options": "Ingredient\nPackaging",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "lot_id",
+   "fieldtype": "Link",
+   "label": "Lot",
+   "options": "Batch",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "location_code",
+   "fieldtype": "Data",
+   "label": "Location",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Qty",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "unit_cost",
+   "fieldtype": "Currency",
+   "label": "Unit Cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reservation",
+   "fieldtype": "Link",
+   "label": "Reservation",
+   "options": "Store Stock Reservation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirm_location",
+   "fieldtype": "Data",
+   "label": "Scanned Location",
+   "in_list_view": 1,
+   "description": "Type or scan the location code on the rack."
+  },
+  {
+   "fieldname": "confirm_item",
+   "fieldtype": "Data",
+   "label": "Scanned Item",
+   "in_list_view": 1,
+   "description": "Type or scan the item code on the lot sticker."
+  },
+  {
+   "fieldname": "confirm_lot",
+   "fieldtype": "Data",
+   "label": "Scanned Lot",
+   "in_list_view": 1,
+   "description": "Type or scan the lot id on the sticker."
+  },
+  {
+   "fieldname": "verified",
+   "fieldtype": "Check",
+   "label": "Verified",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-16 16:40:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Production Issue Pick",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

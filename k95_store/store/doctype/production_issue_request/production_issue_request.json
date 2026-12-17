@@ -16,26 +16,39 @@
   "calculated_bottles",
   "batch_size",
   "requested_by",
+  "workflow_state",
   "status",
   "quality_status",
+  "qc_user",
   "store_issue",
+  "material_cost",
+  "lines_requested",
+  "lines_issued",
+  "fill_rate",
+  "will_partial",
+  "close_remarks",
   "remarks",
-  "items"
+  "ingredients",
+  "packaging",
+  "items",
+  "picks",
+  "proofs"
  ],
  "fields": [
   {
    "fieldname": "production_serial",
    "fieldtype": "Data",
    "label": "Production Serial",
-   "reqd": 1,
+   "read_only": 1,
    "in_list_view": 1,
-   "description": "Type the batch serial yourself. Each serial can only be used once."
+   "description": "Given automatically. Each serial is used once."
   },
   {
    "fieldname": "finished_item",
    "fieldtype": "Link",
    "label": "Finished Item",
    "options": "Item",
+   "reqd": 1,
    "in_list_view": 1
   },
   {
@@ -43,7 +56,8 @@
    "fieldtype": "Link",
    "label": "Recipe",
    "options": "BOM",
-   "description": "Template for one batch. Example: 1000 litres → 3700 bottles output (issue 4000 bottles/caps with wastage)."
+   "reqd": 1,
+   "description": "Choose the recipe version for this finished item. A recipe holds ingredients and packaging."
   },
   {
    "fieldname": "request_by",
@@ -105,25 +119,84 @@
    "default": "__user"
   },
   {
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "label": "Status",
+   "options": "Workflow State",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
    "fieldname": "status",
    "fieldtype": "Select",
-   "label": "Status",
+   "label": "Store Status",
    "options": "draft\nopen\nsent_to_store\naccepted\npicking\npicking_done\npartially_issued\nissued\nclosed\ncancelled\ncorrected\ndeleted",
    "default": "draft",
-   "in_standard_filter": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "quality_status",
    "fieldtype": "Select",
    "label": "Quality Status",
    "options": "NOT_ASSIGNED\nPENDING\nAPPROVED\nREJECTED_REPICK\nREJECTED_PRODUCTION",
-   "default": "NOT_ASSIGNED"
+   "default": "NOT_ASSIGNED",
+   "read_only": 1
+  },
+  {
+   "fieldname": "qc_user",
+   "fieldtype": "Link",
+   "label": "Quality Person",
+   "options": "User",
+   "description": "Store assigns the person who will approve the pick."
   },
   {
    "fieldname": "store_issue",
    "fieldtype": "Link",
    "label": "Store Issue",
-   "options": "Store Issue"
+   "options": "Store Issue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "material_cost",
+   "fieldtype": "Currency",
+   "label": "Material Cost",
+   "read_only": 1,
+   "description": "Total cost of the lots chosen for this request."
+  },
+  {
+   "fieldname": "lines_requested",
+   "fieldtype": "Int",
+   "label": "Requested Lines",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lines_issued",
+   "fieldtype": "Int",
+   "label": "Issued Lines",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fill_rate",
+   "fieldtype": "Percent",
+   "label": "Fill Rate",
+   "read_only": 1,
+   "description": "Issued lines divided by requested lines. A partial line stays in the requested count."
+  },
+  {
+   "fieldname": "will_partial",
+   "fieldtype": "Check",
+   "label": "Will Partial",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "close_remarks",
+   "fieldtype": "Small Text",
+   "label": "Close Remarks",
+   "description": "The Store Manager writes this to close the request."
   },
   {
    "fieldname": "remarks",
@@ -131,15 +204,47 @@
    "label": "Remarks"
   },
   {
+   "fieldname": "ingredients",
+   "fieldtype": "Table",
+   "label": "Ingredients",
+   "options": "Production Issue Request Item",
+   "description": "Recipe lines marked Ingredient. A later recipe edit does not change this copy."
+  },
+  {
+   "fieldname": "packaging",
+   "fieldtype": "Table",
+   "label": "Packaging",
+   "options": "Production Issue Request Item",
+   "description": "Recipe lines marked Packaging, including labels and boxes."
+  },
+  {
    "fieldname": "items",
    "fieldtype": "Table",
    "label": "Items",
-   "options": "Production Issue Request Item"
+   "options": "Production Issue Request Item",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "picks",
+   "fieldtype": "Table",
+   "label": "Chosen Lots",
+   "options": "Production Issue Pick",
+   "description": "The store chooses the lot and the bin. The picker confirms that place, the item, and the lot before the pick can move on.",
+   "depends_on": "eval:['Picking','Packed','Pick Confirmed','With Quality','Approved','Partially Issue','Issued','Closed'].includes(doc.workflow_state)"
+  },
+  {
+   "fieldname": "proofs",
+   "fieldtype": "Table",
+   "label": "Quality Proof",
+   "options": "Production Issue Proof",
+   "description": "Quality adds a photo of the picked material, saves, then approves.",
+   "depends_on": "eval:['With Quality','Approved','Partially Issue','Issued','Closed'].includes(doc.workflow_state)"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-05 00:00:00.000000",
+ "modified": "2026-12-17 18:20:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Production Issue Request",
@@ -189,6 +294,13 @@
    "read": 1,
    "create": 1,
    "write": 1
+  },
+  {
+   "role": "Quality Officer",
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "sort_field": "modified",
