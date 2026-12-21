@@ -103,6 +103,74 @@ def regenerate_store_location_qr(name):
 	return {"qr_code": doc.qr_code, "qr_image": url}
 
 
+BULK_QR_LIMIT = 80
+BULK_QR_FORMATS = {
+	"Batch": "Lot Label",
+	"Store Location": "Store Location Label",
+}
+
+
+@frappe.whitelist()
+def download_bulk_qr(doctype, names):
+	"""One 4x6 PDF with a sticker page for each selected lot or location."""
+	from io import BytesIO
+
+	from pypdf import PdfReader, PdfWriter
+
+	doctype = (doctype or "").strip()
+	if doctype not in BULK_QR_FORMATS:
+		frappe.throw(_("Bulk QR stickers are for lots and store locations."))
+	if isinstance(names, str):
+		names = frappe.parse_json(names)
+	clean = []
+	for name in names or []:
+		name = (name or "").strip()
+		if name and name not in clean:
+			clean.append(name)
+	if not clean:
+		frappe.throw(_("Select at least one row."))
+	if len(clean) > BULK_QR_LIMIT:
+		frappe.throw(_("Download at most {0} stickers at a time.").format(BULK_QR_LIMIT))
+
+	writer = PdfWriter()
+	for name in clean:
+		if not frappe.db.exists(doctype, name):
+			frappe.throw(_("{0} {1} was not found.").format(doctype, name))
+		if not frappe.has_permission(doctype, "read", doc=name):
+			frappe.throw(_("You cannot read {0}.").format(name))
+		if doctype == "Batch":
+			regenerate_lot_qr(name)
+		else:
+			regenerate_store_location_qr(name)
+		html = frappe.get_print(
+			doctype,
+			name,
+			BULK_QR_FORMATS[doctype],
+			no_letterhead=1,
+		)
+		pdf = frappe.utils.pdf.get_pdf(
+			_label_html_for_pdf(html),
+			options={
+				"page-width": "4in",
+				"page-height": "6in",
+				"margin-top": "0",
+				"margin-bottom": "0",
+				"margin-left": "0",
+				"margin-right": "0",
+			},
+		)
+		reader = PdfReader(BytesIO(pdf))
+		for page in reader.pages:
+			writer.add_page(page)
+
+	out = BytesIO()
+	writer.write(out)
+	label = "lot" if doctype == "Batch" else "location"
+	frappe.local.response.filename = f"{label}-qr-stickers.pdf"
+	frappe.local.response.filecontent = out.getvalue()
+	frappe.local.response.type = "download"
+
+
 @frappe.whitelist()
 def regenerate_lot_qr(name):
 	doc = frappe.get_doc("Batch", name)
@@ -113,6 +181,66 @@ def regenerate_lot_qr(name):
 		if doc.meta.has_field("custom_qr_image")
 		else None,
 	}
+
+
+@frappe.whitelist()
+def ensure_lot_qrs(names):
+	"""Create the lot QR for each Batch already on a putaway. Does not create a new lot."""
+	if isinstance(names, str):
+		names = frappe.parse_json(names)
+	clean = []
+	for name in names or []:
+		name = (name or "").strip()
+		if name and name not in clean:
+			clean.append(name)
+	if not clean:
+		frappe.throw(_("This putaway has no lot yet."))
+	if len(clean) > BULK_QR_LIMIT:
+		frappe.throw(_("Create at most {0} lot QR codes at a time.").format(BULK_QR_LIMIT))
+	created = []
+	for name in clean:
+		if not frappe.db.exists("Batch", name):
+			frappe.throw(_("Lot {0} was not found.").format(name))
+		if not frappe.has_permission("Batch", "read", doc=name):
+			frappe.throw(_("You cannot read {0}.").format(name))
+		created.append(regenerate_lot_qr(name))
+	return {"lots": clean, "count": len(created)}
+
+
+def _label_html_for_pdf(html):
+	"""Keep the sticker PDF independent of the site host and private file links."""
+	import os
+	import re
+	from base64 import b64encode
+
+	from frappe.utils.file_manager import get_file
+
+	def image(match):
+		url = match.group(1)
+		if url.startswith("data:"):
+			return match.group(0)
+		try:
+			filename, content = get_file(url)
+		except Exception:
+			return match.group(0)
+		if isinstance(content, str):
+			content = content.encode()
+		kind = "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png"
+		return 'src="data:{0};base64,{1}"'.format(kind, b64encode(content).decode())
+
+	def stylesheet(match):
+		href = match.group(1)
+		if not href.startswith("/assets/"):
+			return match.group(0)
+		path = os.path.join(frappe.local.sites_path, href.lstrip("/"))
+		if not os.path.isfile(path):
+			return match.group(0)
+		with open(path, encoding="utf-8") as handle:
+			return "<style>{0}</style>".format(handle.read())
+
+	html = re.sub(r'src="([^"]+)"', image, html)
+	html = re.sub(r'<link[^>]+href="([^"]+)"[^>]*>', stylesheet, html)
+	return html
 
 
 def location_label_html(name):

@@ -404,13 +404,13 @@ def ensure_opening_stock_workflow():
 
 PIR_EDIT_ROLES = {
 	"Draft": ["Production Requester", "Store Manager", "System Manager"],
-	"With Store": ["Store User", "Store Manager", "System Manager"],
+	"Submitted": ["Store User", "Store Manager", "System Manager"],
 	"Accepted": ["Store User", "Store Manager", "System Manager"],
 	"Picking": ["Store User", "Store Manager", "System Manager"],
 	"Packed": ["Store User", "Store Manager", "System Manager"],
-	"With Quality": ["Quality Officer", "System Manager"],
+	"Quality Review": ["Quality Officer", "System Manager"],
 	"Approved": ["Store User", "Store Manager", "System Manager"],
-	"Partially Issue": ["Store User", "Store Manager", "System Manager"],
+	"Partially Issued": ["Store User", "Store Manager", "System Manager"],
 	"Issued": ["Store Manager", "System Manager"],
 	"Closed": ["Store Manager", "System Manager"],
 	"Cancelled": ["Store Manager", "System Manager"],
@@ -418,72 +418,68 @@ PIR_EDIT_ROLES = {
 
 PIR_STATE_STYLE = {
 	"Draft": "Warning",
-	"With Store": "Info",
+	"Submitted": "Info",
 	"Accepted": "Info",
 	"Picking": "Warning",
 	"Packed": "Primary",
-	"With Quality": "Info",
+	"Quality Review": "Info",
 	"Approved": "Success",
-	"Partially Issue": "Warning",
+	"Partially Issued": "Warning",
 	"Issued": "Success",
 	"Closed": "Inverse",
 	"Cancelled": "Danger",
 }
 
 PIR_TRANSITIONS = [
-	("Draft", "Ask Store", "With Store", "Production Requester", None),
-	("Draft", "Ask Store", "With Store", "Store Manager", None),
-	("Draft", "Ask Store", "With Store", "System Manager", None),
+	("Draft", "Submit", "Submitted", "Production Requester", None),
+	("Draft", "Submit", "Submitted", "Store Manager", None),
+	("Draft", "Submit", "Submitted", "System Manager", None),
 	("Draft", "Cancel", "Cancelled", "Store Manager", None),
 	("Draft", "Cancel", "Cancelled", "System Manager", None),
-	("With Store", "Accept", "Accepted", "Store User", None),
-	("With Store", "Accept", "Accepted", "Store Manager", None),
-	("With Store", "Accept", "Accepted", "System Manager", None),
-	("With Store", "Send Back", "Draft", "Store Manager", None),
-	("With Store", "Send Back", "Draft", "System Manager", None),
-	("With Store", "Cancel", "Cancelled", "Store Manager", None),
-	("With Store", "Cancel", "Cancelled", "System Manager", None),
-	("Accepted", "Start Packing", "Picking", "Store User", None),
-	("Accepted", "Start Packing", "Picking", "Store Manager", None),
-	("Accepted", "Start Packing", "Picking", "System Manager", None),
+	("Submitted", "Accept", "Accepted", "Store User", None),
+	("Submitted", "Accept", "Accepted", "Store Manager", None),
+	("Submitted", "Accept", "Accepted", "System Manager", None),
+	("Submitted", "Send Back", "Draft", "Store Manager", None),
+	("Submitted", "Send Back", "Draft", "System Manager", None),
+	("Submitted", "Cancel", "Cancelled", "Store Manager", None),
+	("Submitted", "Cancel", "Cancelled", "System Manager", None),
+	("Accepted", "Start Picking", "Picking", "Store User", None),
+	("Accepted", "Start Picking", "Picking", "Store Manager", None),
+	("Accepted", "Start Picking", "Picking", "System Manager", None),
 	("Accepted", "Cancel", "Cancelled", "Store Manager", None),
 	("Accepted", "Cancel", "Cancelled", "System Manager", None),
-	("Picking", "Mark Packed", "Packed", "Store User", None),
-	("Picking", "Mark Packed", "Packed", "Store Manager", None),
-	("Picking", "Mark Packed", "Packed", "System Manager", None),
+	("Picking", "Confirm Packing", "Packed", "Store User", None),
+	("Picking", "Confirm Packing", "Packed", "Store Manager", None),
+	("Picking", "Confirm Packing", "Packed", "System Manager", None),
 	("Picking", "Cancel", "Cancelled", "Store Manager", None),
 	("Picking", "Cancel", "Cancelled", "System Manager", None),
-	("Packed", "Send to Quality", "With Quality", "Store User", "doc.qc_user"),
-	("Packed", "Send to Quality", "With Quality", "Store Manager", "doc.qc_user"),
-	("Packed", "Send to Quality", "With Quality", "System Manager", "doc.qc_user"),
+	("Packed", "Send for Quality Check", "Quality Review", "Store User", "doc.qc_user"),
+	("Packed", "Send for Quality Check", "Quality Review", "Store Manager", "doc.qc_user"),
+	("Packed", "Send for Quality Check", "Quality Review", "System Manager", "doc.qc_user"),
 	("Packed", "Cancel", "Cancelled", "Store Manager", None),
 	("Packed", "Cancel", "Cancelled", "System Manager", None),
-	("With Quality", "Approve", "Approved", "Quality Officer", None),
-	("With Quality", "Approve", "Approved", "System Manager", None),
-	("With Quality", "Send Back", "Picking", "Quality Officer", None),
-	("With Quality", "Send Back", "Picking", "System Manager", None),
+	("Quality Review", "Approve", "Approved", "Quality Officer", None),
+	("Quality Review", "Approve", "Approved", "System Manager", None),
+	("Quality Review", "Send Back", "Picking", "Quality Officer", None),
+	("Quality Review", "Send Back", "Picking", "System Manager", None),
 	("Approved", "Issue", "Issued", "Store User", "not doc.will_partial"),
 	("Approved", "Issue", "Issued", "Store Manager", "not doc.will_partial"),
 	("Approved", "Issue", "Issued", "System Manager", "not doc.will_partial"),
-	("Approved", "Issue", "Partially Issue", "Store User", "doc.will_partial"),
-	("Approved", "Issue", "Partially Issue", "Store Manager", "doc.will_partial"),
-	("Approved", "Issue", "Partially Issue", "System Manager", "doc.will_partial"),
-	("Partially Issue", "Start Packing", "Picking", "Store User", None),
-	("Partially Issue", "Start Packing", "Picking", "Store Manager", None),
-	("Partially Issue", "Start Packing", "Picking", "System Manager", None),
-	("Partially Issue", "Return", "Accepted", "Store Manager", None),
-	("Partially Issue", "Return", "Accepted", "System Manager", None),
-	("Partially Issue", "Close", "Closed", "Store Manager", "doc.close_remarks"),
-	("Partially Issue", "Close", "Closed", "System Manager", "doc.close_remarks"),
-	("Issued", "Return", "Accepted", "Store Manager", None),
-	("Issued", "Return", "Accepted", "System Manager", None),
+	("Approved", "Issue", "Partially Issued", "Store User", "doc.will_partial"),
+	("Approved", "Issue", "Partially Issued", "Store Manager", "doc.will_partial"),
+	("Approved", "Issue", "Partially Issued", "System Manager", "doc.will_partial"),
+	("Partially Issued", "Issue Again", "Picking", "Store User", None),
+	("Partially Issued", "Issue Again", "Picking", "Store Manager", None),
+	("Partially Issued", "Issue Again", "Picking", "System Manager", None),
+	("Partially Issued", "Close", "Closed", "Store Manager", "doc.close_remarks"),
+	("Partially Issued", "Close", "Closed", "System Manager", "doc.close_remarks"),
 	("Issued", "Close", "Closed", "Store Manager", "doc.close_remarks"),
 	("Issued", "Close", "Closed", "System Manager", "doc.close_remarks"),
 ]
 
 
 def ensure_production_issue_workflow():
-	"""Requester asks, store accepts and picks, picker confirms the bin, quality approves, store issues."""
+	"""Requester submits, store accepts and picks, quality approves, store issues."""
 	if not frappe.db.exists("DocType", "Workflow"):
 		return
 	if not frappe.db.exists("DocType", "Production Issue Request"):
@@ -537,7 +533,41 @@ def ensure_production_issue_workflow():
 			},
 		)
 	doc.save(ignore_permissions=True)
+	_rename_production_issue_states()
 	_map_production_issue_states()
+
+
+def _rename_production_issue_states():
+	"""Move open requests onto the standard workflow words."""
+	if not frappe.db.has_column("Production Issue Request", "workflow_state"):
+		return
+	renames = {
+		"With Store": "Submitted",
+		"With Quality": "Quality Review",
+		"Partially Issue": "Partially Issued",
+		"Pick Confirmed": "Packed",
+	}
+	for old, new in renames.items():
+		frappe.db.sql(
+			"update `tabProduction Issue Request` set workflow_state=%s where workflow_state=%s",
+			(new, old),
+		)
+	if frappe.db.has_column("Production Issue Request Item", "line_status"):
+		frappe.db.sql(
+			"update `tabProduction Issue Request Item` set line_status='Partially Issued' where line_status='Partially Issue'"
+		)
+	quality = {
+		"NOT_ASSIGNED": "Not Assigned",
+		"PENDING": "Pending",
+		"APPROVED": "Approved",
+		"REJECTED_REPICK": "Sent Back",
+		"REJECTED_PRODUCTION": "Rejected",
+	}
+	for old, new in quality.items():
+		frappe.db.sql(
+			"update `tabProduction Issue Request` set quality_status=%s where quality_status=%s",
+			(new, old),
+		)
 
 
 def _map_production_issue_states():
@@ -550,10 +580,11 @@ def _map_production_issue_states():
 		set workflow_state = case
 			when status in ('cancelled', 'deleted') then 'Cancelled'
 			when status in ('issued', 'closed') then 'Issued'
-			when status = 'picking_done' then 'Pick Confirmed'
-			when status in ('picking', 'partially_issued') then 'Picking'
+			when status = 'picking_done' then 'Packed'
+			when status = 'partially_issued' then 'Partially Issued'
+			when status = 'picking' then 'Picking'
 			when status = 'accepted' then 'Accepted'
-			when status = 'sent_to_store' then 'With Store'
+			when status = 'sent_to_store' then 'Submitted'
 			else 'Draft'
 		end
 		where ifnull(workflow_state, '') in ('', 'Draft')
@@ -677,6 +708,68 @@ def _map_return_request_states():
 			and ifnull(status, 'Draft') in ('Draft', '')
 		"""
 	)
+
+
+def ensure_production_issue_return_workflow():
+	"""Store asks to return issued material. The Store Manager approves before stock moves."""
+	if not frappe.db.exists("DocType", "Workflow"):
+		return
+	if not frappe.db.exists("DocType", "Production Issue Return"):
+		return
+	if not frappe.get_meta("Production Issue Return").has_field("workflow_state"):
+		return
+	frappe.clear_cache(doctype="Production Issue Return")
+	states = {
+		"Draft": (["Store User", "Store Manager", "System Manager"], "Warning"),
+		"Waiting for Manager Approval": (["Store Manager", "System Manager"], "Info"),
+		"Returned": (["Store Manager", "System Manager"], "Success"),
+	}
+	for state, (_roles, style) in states.items():
+		_ensure_named("Workflow State", "workflow_state_name", state, {"style": style})
+	for action in ("Submit Return", "Approve Return", "Send Back"):
+		_ensure_named("Workflow Action Master", "workflow_action_name", action)
+
+	workflow_name = "Production Issue Return"
+	if frappe.db.exists("Workflow", workflow_name):
+		doc = frappe.get_doc("Workflow", workflow_name)
+	else:
+		doc = frappe.new_doc("Workflow")
+		doc.workflow_name = workflow_name
+	doc.document_type = "Production Issue Return"
+	doc.is_active = 1
+	doc.override_status = 1
+	doc.send_email_alert = 0
+	doc.workflow_state_field = "workflow_state"
+	doc.set("states", [])
+	doc.set("transitions", [])
+	for state, (roles, _style) in states.items():
+		for role in roles:
+			if not frappe.db.exists("Role", role):
+				continue
+			doc.append("states", {"state": state, "doc_status": "0", "allow_edit": role})
+	transitions = [
+		("Draft", "Submit Return", "Waiting for Manager Approval", "Store User"),
+		("Draft", "Submit Return", "Waiting for Manager Approval", "Store Manager"),
+		("Draft", "Submit Return", "Waiting for Manager Approval", "System Manager"),
+		("Waiting for Manager Approval", "Approve Return", "Returned", "Store Manager"),
+		("Waiting for Manager Approval", "Approve Return", "Returned", "System Manager"),
+		("Waiting for Manager Approval", "Send Back", "Draft", "Store Manager"),
+		("Waiting for Manager Approval", "Send Back", "Draft", "System Manager"),
+	]
+	for state, action, next_state, role in transitions:
+		if not frappe.db.exists("Role", role):
+			continue
+		doc.append(
+			"transitions",
+			{
+				"state": state,
+				"action": action,
+				"next_state": next_state,
+				"allowed": role,
+				"allow_self_approval": 1,
+			},
+		)
+	doc.save(ignore_permissions=True)
 
 
 def _ensure_named(doctype, fieldname, value, extra=None):

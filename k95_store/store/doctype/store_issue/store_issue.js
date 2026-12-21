@@ -5,7 +5,7 @@ frappe.ui.form.on("Store Issue", {
 			frm.add_custom_button(__("Suggest FEFO (first item)"), () => suggest(frm));
 		}
 		if (frm.doc.docstatus === 0 && ["draft", "quality_rejected"].includes(frm.doc.status)) {
-			frm.add_custom_button(__("Send to Quality"), () => call("send_to_quality", frm));
+			frm.add_custom_button(__("Send for Quality Check"), () => call("send_to_quality", frm));
 			frm.add_custom_button(__("Use Plant Leftover"), () => use_leftover(frm));
 		}
 		if (frm.doc.docstatus === 0 && frm.doc.quality_status === "pending") {
@@ -18,7 +18,6 @@ frappe.ui.form.on("Store Issue", {
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Picklist"), () => print_fmt(frm, "Store Pick List"), __("Print"));
 			frm.add_custom_button(__("Receipt"), () => print_fmt(frm, "Store Issue Receipt"), __("Print"));
-			frm.add_custom_button(__("Download Receipt PDF"), () => download_fmt(frm, "Store Issue Receipt"), __("Print"));
 		}
 
 		if (frm.doc.docstatus === 0 && !frm.is_new() && !frm._leftover_prompted) {
@@ -127,12 +126,4 @@ function print_fmt(frm, format) {
 		return;
 	}
 	k95_store.label.print(frm.doctype, frm.doc.name, format);
-}
-
-function download_fmt(frm, format) {
-	if (!window.k95_store || !k95_store.label) {
-		frappe.msgprint(__("Label print helpers are still loading. Refresh and try again."));
-		return;
-	}
-	k95_store.label.download_pdf(frm.doctype, frm.doc.name, format);
 }

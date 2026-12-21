@@ -17,6 +17,8 @@ def smoke():
 		"Plant Leftover WIP Stock",
 		"Production Issue Request",
 		"Production Issue Request Item",
+		"Production Issue Return",
+		"Production Issue Return Item",
 		"Labelling Material Request",
 		"Labelling Material Request Item",
 		"Store Stock Return",

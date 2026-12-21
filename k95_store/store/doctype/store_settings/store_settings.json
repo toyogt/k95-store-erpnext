@@ -26,6 +26,11 @@
   "serial_digits",
   "lot_prefix",
   "opening_lot_prefix",
+  "scan_section",
+  "store_qr_scan_bypass",
+  "bypass_location_scan",
+  "bypass_item_scan",
+  "bypass_lot_scan",
   "label_section",
   "qr_label_width_mm",
   "qr_label_height_mm",
@@ -147,8 +152,8 @@
    "fieldname": "serial_prefix",
    "fieldtype": "Data",
    "label": "Production Serial Prefix",
-   "default": "PS",
-   "description": "Serials look like PS-20261217-0001."
+   "default": "K95-PIR",
+   "description": "Serials look like K95-PIR-0001."
   },
   {
    "fieldname": "serial_digits",
@@ -169,6 +174,39 @@
    "label": "Opening Lot Prefix",
    "default": "LOT-OPEN",
    "description": "Opening lots start with this prefix."
+  },
+  {
+   "fieldname": "scan_section",
+   "fieldtype": "Section Break",
+   "label": "QR Scan"
+  },
+  {
+   "fieldname": "store_qr_scan_bypass",
+   "fieldtype": "Check",
+   "label": "Store QR Scan Bypass",
+   "default": "0",
+   "description": "Off: the picker must scan the location, the item, and the lot before the pick can go to quality. On: the scans ticked below can be skipped. If none are ticked, all three can be skipped."
+  },
+  {
+   "fieldname": "bypass_location_scan",
+   "fieldtype": "Check",
+   "label": "Bypass Location Scan",
+   "default": "0",
+   "depends_on": "store_qr_scan_bypass"
+  },
+  {
+   "fieldname": "bypass_item_scan",
+   "fieldtype": "Check",
+   "label": "Bypass Item Scan",
+   "default": "0",
+   "depends_on": "store_qr_scan_bypass"
+  },
+  {
+   "fieldname": "bypass_lot_scan",
+   "fieldtype": "Check",
+   "label": "Bypass Lot Scan",
+   "default": "0",
+   "depends_on": "store_qr_scan_bypass"
   },
   {
    "fieldname": "label_section",
@@ -213,7 +251,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-17 17:40:00.000000",
+ "modified": "2026-12-21 14:20:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Settings",

@@ -38,6 +38,11 @@ class StoreIssue(Document):
 		from k95_store.stock.lots import recompute_lot_status
 		from k95_store.stock.posting import cancel_lines
 
+		self.ignore_linked_doctypes = (
+			"Stock Ledger Entry",
+			"Serial and Batch Bundle",
+			"GL Entry",
+		)
 		cancel_lines(self)
 		for row in self.items:
 			if row.lot_id:
@@ -85,7 +90,7 @@ class StoreIssue(Document):
 		self.quality_by = frappe.session.user
 		self.quality_at = now_datetime()
 		self.save()
-		_set_request_quality(self, "REJECTED_REPICK")
+		_set_request_quality(self, "Sent Back")
 
 	def apply_leftovers(self):
 		if self.docstatus != 0:

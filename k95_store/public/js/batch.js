@@ -27,6 +27,9 @@ frappe.ui.form.on("Batch", {
 			"custom_quality_score",
 			"custom_hold_reason",
 		]);
+		frm.add_custom_button(__("Lot History"), () => {
+			frappe.set_route("query-report", "Store Lot History", { lot_id: frm.doc.name });
+		});
 		frm.add_custom_button(__("Print QR (4×6)"), () => {
 			k95_store.label.ensure_then("k95_store.stock.qr.regenerate_lot_qr", frm.doc.name, () => {
 				frm.reload_doc();

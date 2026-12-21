@@ -4,44 +4,59 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "section_request",
   "production_serial",
   "finished_item",
   "bom",
+  "column_request",
+  "workflow_state",
+  "requested_by",
   "request_by",
   "request_qty",
+  "section_quantity",
   "litres_per_batch",
   "bottles_per_batch",
   "calculated_batches",
+  "column_quantity",
   "calculated_litres",
   "calculated_bottles",
   "batch_size",
-  "requested_by",
-  "workflow_state",
-  "status",
+  "section_status",
   "quality_status",
   "qc_user",
   "store_issue",
+  "column_status",
   "material_cost",
   "lines_requested",
   "lines_issued",
   "fill_rate",
   "will_partial",
-  "close_remarks",
+  "status",
+  "section_notes",
   "remarks",
+  "close_remarks",
+  "section_materials",
   "ingredients",
   "packaging",
   "items",
+  "section_picking",
   "picks",
+  "section_quality",
   "proofs"
  ],
  "fields": [
+  {
+   "fieldname": "section_request",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
   {
    "fieldname": "production_serial",
    "fieldtype": "Data",
    "label": "Production Serial",
    "read_only": 1,
    "in_list_view": 1,
-   "description": "Given automatically. Each serial is used once."
+   "description": "Given automatically, for example K95-PIR-0001. Each serial is used once."
   },
   {
    "fieldname": "finished_item",
@@ -54,10 +69,10 @@
   {
    "fieldname": "bom",
    "fieldtype": "Link",
-   "label": "Recipe",
+   "label": "Product BOM",
    "options": "BOM",
    "reqd": 1,
-   "description": "Choose the recipe version for this finished item. A recipe holds ingredients and packaging."
+   "description": "Choose the product BOM for this finished item. The BOM holds ingredients and packaging."
   },
   {
    "fieldname": "request_by",
@@ -70,9 +85,18 @@
   {
    "fieldname": "request_qty",
    "fieldtype": "Float",
-   "label": "Batch or Litres",
-   "description": "Enter litres (e.g. 1400) or batches. Materials scale from the 1000 LTR recipe template.",
+   "label": "Batch Size",
+   "description": "Enter the litres or the number of batches. Materials scale from the product BOM.",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "column_request",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_quantity",
+   "fieldtype": "Section Break",
+   "label": "Batch Size"
   },
   {
    "fieldname": "litres_per_batch",
@@ -91,6 +115,10 @@
    "fieldtype": "Float",
    "label": "Batches",
    "read_only": 1
+  },
+  {
+   "fieldname": "column_quantity",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "calculated_litres",
@@ -119,6 +147,11 @@
    "default": "__user"
   },
   {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
    "fieldname": "workflow_state",
    "fieldtype": "Link",
    "label": "Status",
@@ -141,8 +174,8 @@
    "fieldname": "quality_status",
    "fieldtype": "Select",
    "label": "Quality Status",
-   "options": "NOT_ASSIGNED\nPENDING\nAPPROVED\nREJECTED_REPICK\nREJECTED_PRODUCTION",
-   "default": "NOT_ASSIGNED",
+   "options": "Not Assigned\nPending\nApproved\nSent Back\nRejected",
+   "default": "Not Assigned",
    "read_only": 1
   },
   {
@@ -158,6 +191,10 @@
    "label": "Store Issue",
    "options": "Store Issue",
    "read_only": 1
+  },
+  {
+   "fieldname": "column_status",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "material_cost",
@@ -193,15 +230,28 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_notes",
+   "fieldtype": "Section Break",
+   "label": "Notes",
+   "depends_on": "eval:doc.remarks || doc.close_remarks || doc.will_partial || ['Issued','Partially Issued','Closed'].includes(doc.workflow_state)"
+  },
+  {
    "fieldname": "close_remarks",
    "fieldtype": "Small Text",
    "label": "Close Remarks",
-   "description": "The Store Manager writes this to close the request."
+   "description": "The Store Manager writes this to close the request.",
+   "depends_on": "eval:doc.close_remarks || ['Issued','Partially Issued','Closed'].includes(doc.workflow_state)"
   },
   {
    "fieldname": "remarks",
    "fieldtype": "Small Text",
-   "label": "Remarks"
+   "label": "Remarks",
+   "depends_on": "eval:doc.remarks || doc.will_partial"
+  },
+  {
+   "fieldname": "section_materials",
+   "fieldtype": "Section Break",
+   "label": "Materials"
   },
   {
    "fieldname": "ingredients",
@@ -226,25 +276,48 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_picking",
+   "fieldtype": "Section Break",
+   "label": "Picking",
+   "depends_on": "eval:['Picking','Packed','Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
+  },
+  {
    "fieldname": "picks",
    "fieldtype": "Table",
    "label": "Chosen Lots",
    "options": "Production Issue Pick",
    "description": "The store chooses the lot and the bin. The picker confirms that place, the item, and the lot before the pick can move on.",
-   "depends_on": "eval:['Picking','Packed','Pick Confirmed','With Quality','Approved','Partially Issue','Issued','Closed'].includes(doc.workflow_state)"
+   "depends_on": "eval:['Picking','Packed','Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
+  },
+  {
+   "fieldname": "section_quality",
+   "fieldtype": "Section Break",
+   "label": "Quality",
+   "depends_on": "eval:['Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
   },
   {
    "fieldname": "proofs",
    "fieldtype": "Table",
    "label": "Quality Proof",
    "options": "Production Issue Proof",
-   "description": "Quality adds a photo of the picked material, saves, then approves.",
-   "depends_on": "eval:['With Quality','Approved','Partially Issue','Issued','Closed'].includes(doc.workflow_state)"
+   "description": "Quality adds a photo of the picked material, saves, then approves. Upload Photo shrinks the picture before it is stored.",
+   "depends_on": "eval:['Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
   }
  ],
  "index_web_pages_for_search": 1,
- "links": [],
- "modified": "2026-12-17 18:20:00.000000",
+ "links": [
+  {
+   "group": "Issue History",
+   "link_doctype": "Store Issue",
+   "link_fieldname": "reference_number"
+  },
+  {
+   "group": "Issue History",
+   "link_doctype": "Production Issue Return",
+   "link_fieldname": "production_issue_request"
+  }
+ ],
+ "modified": "2026-12-21 14:55:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Production Issue Request",
@@ -303,6 +376,7 @@
    "print": 1
   }
  ],
+ "default_print_format": "Production Issue Request",
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],

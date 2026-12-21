@@ -22,4 +22,8 @@ Physical bin under a Warehouse. Warehouse holds stock in ERPNext; Store Location
 
 ## Scan
 
+QR Label on the bin prints the 4×6 sticker. The code inside that sticker is the location code. A picker scans this sticker as the location on a Production Issue Request.
+
+On the Store Location list, select the bins and use Actions, Download QR Stickers. The download is one PDF, one 4×6 sticker on each page.
+
 `open_from_scan` resolves Location Code / QR to Store Location, or lot id to Batch.

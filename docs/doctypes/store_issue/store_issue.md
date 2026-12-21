@@ -2,6 +2,8 @@
 
 Issues a lot out of a storage location. Submit creates a Material Issue stock entry. Stock in Receiving cannot be issued. Put it away first.
 
+Every issue the store has posted is on the Store Issue list. A production request writes one Store Issue each time it issues. The receipt print shows the material, the lot, the expiry, the location, and the quantity.
+
 ## Rules
 
 - At least one line, and each issued quantity greater than zero.

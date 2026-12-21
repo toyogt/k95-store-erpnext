@@ -14,7 +14,8 @@
   "returned_quantity",
   "reservation",
   "leftover",
-  "leftover_quantity"
+  "leftover_quantity",
+  "serial_and_batch_bundle"
  ],
  "fields": [
   {
@@ -89,11 +90,20 @@
    "fieldtype": "Float",
    "label": "Leftover Qty",
    "read_only": 1
+  },
+  {
+   "fieldname": "serial_and_batch_bundle",
+   "fieldtype": "Link",
+   "label": "Serial and Batch Bundle",
+   "options": "Serial and Batch Bundle",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 21:00:00.000000",
+ "modified": "2026-12-19 23:50:00.000000",
  "modified_by": "Administrator",
  "module": "Store",
  "name": "Store Issue Item",

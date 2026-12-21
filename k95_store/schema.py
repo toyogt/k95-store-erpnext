@@ -16,6 +16,7 @@ def run():
 		ensure_gate_entry_workflow,
 		ensure_opening_stock_workflow,
 		ensure_production_issue_workflow,
+		ensure_production_issue_return_workflow,
 		ensure_purchase_receipt_workflow,
 		ensure_purchase_return_request_workflow,
 		ensure_store_settings_workflow,
@@ -24,6 +25,7 @@ def run():
 	ensure_gate_entry_workflow()
 	ensure_opening_stock_workflow()
 	ensure_production_issue_workflow()
+	ensure_production_issue_return_workflow()
 	ensure_purchase_receipt_workflow()
 	ensure_purchase_return_request_workflow()
 	ensure_store_settings_workflow()
@@ -196,18 +198,31 @@ def ensure_custom_fields():
 			_field("custom_qr_code", "QR Code", "Data", read_only=1, hidden=1),
 		],
 		"BOM": [
-			_field("custom_k95_store_section", "Store Recipe", "Section Break"),
+			_field(
+				"custom_k95_store_section",
+				"Product BOM",
+				"Section Break",
+				insert_after="quantity",
+			),
 			_field(
 				"custom_litres_per_batch",
 				"Litres per Batch",
 				"Float",
-				description="One batch of this recipe, for example 1000. Materials on the BOM are for this one batch.",
+				description="One batch of this product BOM, for example 1000. Materials on the BOM are for this one batch.",
+				insert_after="custom_k95_store_section",
+			),
+			_field(
+				"custom_bom_col",
+				"",
+				"Column Break",
+				insert_after="custom_litres_per_batch",
 			),
 			_field(
 				"custom_bottles_per_batch",
 				"Bottles per Batch",
 				"Float",
-				description="Expected finished bottles from one batch (net yield), for example 3700. Bottle/cap material lines can be higher for wastage (e.g. 4000).",
+				description="Expected finished bottles from one batch, for example 3700. Bottle and cap lines can be higher for wastage.",
+				insert_after="custom_bom_col",
 			),
 		],
 		"BOM Item": [
@@ -1498,6 +1513,7 @@ def ensure_workspace():
 		frappe.rename_doc("Workspace", "K95 Store", "Store", force=True)
 	name = "Store"
 	if frappe.db.exists("Workspace", name):
+		_ensure_workspace_links(name)
 		return
 	if not frappe.db.exists("DocType", "Workspace"):
 		return
@@ -1510,6 +1526,8 @@ def ensure_workspace():
 		("DocType", "Store Location", "Store Location"),
 		("DocType", "Store Issue", "Store Issue"),
 		("DocType", "Production Issue Request", "Production Issue Request"),
+		("DocType", "Production Issue Return", "Production Issue Return"),
+		("Report", "Store Lot History", "Store Lot History"),
 		("DocType", "Labelling Material Request", "Labelling Material Request"),
 		("DocType", "Store Stock Return", "Store Stock Return"),
 		("DocType", "Store Vendor Return", "Store Vendor Return"),
@@ -1551,3 +1569,26 @@ def ensure_workspace():
 		doc.insert(ignore_permissions=True)
 	except Exception:
 		frappe.log_error(title="Store workspace setup")
+
+
+def _ensure_workspace_links(name):
+	needed = [
+		("DocType", "Store Issue", "Store Issue"),
+		("DocType", "Production Issue Return", "Production Issue Return"),
+		("Report", "Store Lot History", "Store Lot History"),
+		("Report", "Store Stock Balance", "Store Stock Balance"),
+	]
+	doc = frappe.get_doc("Workspace", name)
+	have = {(row.link_type, row.link_to) for row in doc.links}
+	changed = False
+	for link_type, link_to, label in needed:
+		if link_type == "DocType" and not frappe.db.exists("DocType", link_to):
+			continue
+		if link_type == "Report" and not frappe.db.exists("Report", link_to):
+			continue
+		if (link_type, link_to) in have:
+			continue
+		doc.append("links", {"type": "Link", "label": label, "link_type": link_type, "link_to": link_to})
+		changed = True
+	if changed:
+		doc.save(ignore_permissions=True)

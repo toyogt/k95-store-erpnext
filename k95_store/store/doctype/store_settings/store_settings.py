@@ -23,6 +23,10 @@ SNAPSHOT_FIELDS = (
 	"qr_label_width_mm",
 	"qr_label_height_mm",
 	"location_code_pattern",
+	"store_qr_scan_bypass",
+	"bypass_location_scan",
+	"bypass_item_scan",
+	"bypass_lot_scan",
 )
 
 

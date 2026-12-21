@@ -46,10 +46,13 @@ Read [Do's](dos.md) before changing a posted document or a rule another document
 | [store_issue](doctypes/store_issue/store_issue.md) | Issue stock out |
 | [store_issue_item](doctypes/store_issue_item/store_issue_item.md) | One issue line |
 | [store_stock_reservation](doctypes/store_stock_reservation/store_stock_reservation.md) | Hold qty for a request |
+| [bom](doctypes/bom/bom.md) | Product BOM, with litres, bottles, and ingredient or packaging lines |
 | [production_issue_request](doctypes/production_issue_request/production_issue_request.md) | Request stock for a production serial |
 | [production_issue_request_item](doctypes/production_issue_request_item/production_issue_request_item.md) | One production request line |
 | [production_issue_pick](doctypes/production_issue_pick/production_issue_pick.md) | One chosen lot the picker confirms |
 | [production_issue_proof](doctypes/production_issue_proof/production_issue_proof.md) | Quality photo on a production request |
+| [production_issue_return](doctypes/production_issue_return/production_issue_return.md) | Ask to put issued production material back |
+| [production_issue_return_item](doctypes/production_issue_return_item/production_issue_return_item.md) | One return line |
 | [labelling_material_request](doctypes/labelling_material_request/labelling_material_request.md) | Request labelling material |
 | [labelling_material_request_item](doctypes/labelling_material_request_item/labelling_material_request_item.md) | One labelling line |
 | [store_stock_return](doctypes/store_stock_return/store_stock_return.md) | Return unused stock to a rack |
@@ -62,7 +65,8 @@ Read [Do's](dos.md) before changing a posted document or a rule another document
 | [store_cycle_count](doctypes/store_cycle_count/store_cycle_count.md) | Count a location |
 | [store_cycle_count_item](doctypes/store_cycle_count_item/store_cycle_count_item.md) | One count line |
 | [store_stock_reconciliation_log](doctypes/store_stock_reconciliation_log/store_stock_reconciliation_log.md) | Log of a posted reconciliation |
-| [store_settings](doctypes/store_settings/store_settings.md) | Company, warehouses, priorities, serials, and the active copy |
+| [store_settings](doctypes/store_settings/store_settings.md) | Company, warehouses, priorities, serials, QR scan bypass, and the active copy |
 | [store_priority](doctypes/store_priority/store_priority.md) | Warehouse order used when packing a line |
 | [store_wip_entry](doctypes/store_wip_entry/store_wip_entry.md) | Usable leftover put back on the same lot in a WIP warehouse |
 | [batch_format_rule](doctypes/batch_format_rule/batch_format_rule.md) | How a lot id is shaped |
+| [store_lot_history](reports/store_lot_history.md) | Every movement of a lot |

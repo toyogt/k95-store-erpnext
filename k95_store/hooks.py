@@ -7,13 +7,18 @@ app_license = "mit"
 
 required_apps = ["erpnext"]
 
+doctype_list_js = {
+	"Batch": "public/js/batch_list.js",
+}
+
 app_include_js = [
 	"/assets/k95_store/js/gate_entry.js?v=20261212c",
 	"/assets/k95_store/js/purchase_receipt.js?v=20261214a",
 	"/assets/k95_store/js/item.js?v=20261127a",
-	"/assets/k95_store/js/label_print.js?v=20261127d",
-	"/assets/k95_store/js/batch.js?v=20261216a",
+	"/assets/k95_store/js/label_print.js?v=20261221e",
+	"/assets/k95_store/js/batch.js?v=20261221a",
 	"/assets/k95_store/js/warehouse.js?v=20261127a",
+	"/assets/k95_store/js/bom.js?v=20261219a",
 ]
 
 after_install = "k95_store.setup.after_install"

@@ -503,3 +503,192 @@ Start Packing suggests lots and does not reserve them. Mark Packed reserves from
 
 Store Settings holds lot priority, store priority, the WIP warehouses, the serial and lot patterns, the label size, and the location-code pattern. Its workflow is Draft and Active. The floor keeps the last activated copy while a revision is in Draft. Store WIP Entry adds usable leftover quantity onto the same lot in Production WIP or Labelling WIP.
 
+---
+
+## 17 Dec 2026, night — what was built, and the GitHub push
+
+The production-issue design above is built on the local site and pushed to GitHub. Commit `4727190`, message "Production Issue Request", on https://github.com/toyogt/k95-store-erpnext (`023097c..4727190`, branch main). Dev and production were not updated.
+
+The request moves like this:
+
+1. Draft. The requester chooses the finished item and one active recipe. The recipe is copied into two tables, Ingredients and Packaging, and that copy stays frozen.
+2. Ask Store, then Accept.
+3. Start Packing suggests lots and does not reserve them. An ingredient line looks in Production WIP first. A packaging line looks in Labelling WIP first. Then the warehouses in Store Priority.
+4. The picker confirms the location code, the item, and the lot. Mark Packed reads live stock and reserves it. A short lot keeps what it has, and the rest is taken from the next eligible lot.
+5. Quality sees the finished item, the recipe version, both tables, and the lots. Approval needs a photo. After approval the lots stay as they are.
+6. Issue posts one Store Issue for the reserved quantity. A short line needs a remark on that line and becomes Partially Issue. Fill rate is issued lines divided by requested lines. The next packing round skips lines that are already Issued and only suggests the quantity still open.
+7. Return, Store Manager only, cancels the latest Store Issue and puts that quantity back on those same lots. Cancel only releases quantity that was never issued. Close needs a Store Manager remark and releases anything still reserved. The production serial stays used.
+
+Expired, rejected, and damaged lots are never suggested. A lot inside the near-expiry days, default 3, can still be picked, and the pick shows a warning.
+
+Store Settings is Active. A Draft revision does not change packing, serials, lot names, or labels until Activate. Store WIP Entry adds usable leftover quantity onto the same lot in Production WIP or Labelling WIP, and the next issue finds that warehouse first. Each post is its own Store Issue. That document is the history. Telegram, the Google Sheet, and physical bay controls were left out.
+
+---
+
+## 17 Dec 2026, night — keep this file current
+
+After each discussion, append the decisions and what was built to this file. Leave older entries in place. The night summary above is the memory for the production-issue build and the GitHub push `4727190`. That append is local only and has not been committed.
+
+---
+
+## 19 Dec 2026 — local test of Production Issue Request
+
+The site date on thanos.local is 19 Dec 2026. The only recipe is BOM-SAMPLE-GULAABO-200ML-12-001. Of its four lines, only SAMPLE-CAP-SILVER had stock: 4 Nos of LOT-20261216-SAMP-01 in Stores - KFPL, bin 2-2. That lot was already reserved by PIR-20261216-0001. The test released that hold, ran the new request, and put the hold back.
+
+PIR-20261219-0001, serial PS-20261219-0001, asked for 0.001 batch, so the cap line was 4. The bottle line was marked Packaging for the test and landed on the packaging table. The other lines stayed ingredients. Start Packing suggested the cap lot and did not reserve it. Mark Packed reserved 4 and left the stock on hand. Quality approved with a photo. Changing the lot after approval was refused. Issue posted ISS-20261219-0001, cap stock went to 0, the cap line became Issued, and the request became Partially Issue. Fill rate was 25 percent, 1 issued line out of 4. The next Start Packing did not pick the issued cap again, and it stopped because the other lines had no free stock. Return cancelled the Store Issue and put the 4 back on the same lot. Cancel then closed the test request. Cap stock ended at 4, and RSV-00001 is ACTIVE again for PIR-20261216-0001.
+
+Two things on the site blocked the post and the return. Fiscal Year 2026-2027 listed only the test companies, so K95 Foods Private Limited was added to that year. Return failed because Store Issue Item had no serial and batch bundle column, and cancel was blocked by the stock ledger link. The item line now has that hidden column, and Store Issue cancel ignores the ledger and bundle links. Those fixes are on the local site only. They are not committed.
+
+Checked again on 19 Dec 2026, evening. PIR-20261219-0001 is Cancelled. ISS-20261219-0001 is cancelled. Cap lot LOT-20261216-SAMP-01 is back to 4 in Stores - KFPL. RSV-00001 is ACTIVE again for PIR-20261216-0001. The cancel fixes are still uncommitted on main.
+
+---
+
+## 19 Dec 2026, night — items, recipes, and opening lots on the local site
+
+Loaded item-departments.xlsx, mrp-recipes-all.xlsx, and lots_2026-12-19.xls onto thanos.local only.
+
+Stationery, maintenance, accessories, electrical, mechanical, utilities, assets, medical, and pantry rows were skipped, and so were names that are not required for production. 291 purchase items and 50 finished items are in Item Group Purchase Group. Names are in title case, spelling is corrected, and each name ends with the source code. Labels end with Label. Low Sugar, Zero Sugar, size, and Brix are kept when the source name has them. The files had no pH values, so pH was not added.
+
+This site names items by series, so the ERPNext code is ITEM-xxxxx. The source code stays in the item name. Purchase items have UOM, HSN, and a quality inspection template: Purchase Ingredient or Purchase Packaging.
+
+50 recipes were submitted as BOMs, with litres per batch, bottles per batch, and each line marked Ingredient or Packaging.
+
+281 opening-stock lots were posted into Stores - KFPL, using the bin from the lot file. 199 of those lots have a supplier whose name matches ERPNext. A supplier that does not match was left blank. Lots with no remaining quantity, no unit cost, or an item that was not imported were skipped. One lot of 0.004 was skipped because the quantity rounds to zero.
+
+---
+
+## 19 Dec 2026, night — item codes, batch, tax, and groups on the local site
+
+The imported Purchase Group items on thanos.local were corrected. This is local data only. Nothing was committed.
+
+Item codes that were ITEM- series are now taken from the item name, for example Acetic Acid is ACETIC-ACID and Pop Edition Orange Ginger Zero Sugar Label is POP-EDITION-ORANGE-GINGER-ZERO-SUGAR-LABEL. Source codes such as ING, ART, GB, and GEN are no longer in the item name. Where an older unused item already held that code, the older item was renamed LEGACY-… so the purchase item could take the name code. LEGACY-INVERT-SUGAR still holds the earlier 12 kg.
+
+Purchase Group is now a parent. Items sit in Ingredient, Flavour, Concentrate, Acid, Label, Cap, Container, Box, Other Packaging, Finished Goods, or Purchase Other. Store category is set to match: ingredient, flavour, label artwork, cap, container, packaging, or other.
+
+Items that can take batch tracking now have Has Batch and Require Lot on GRN. The store still creates the lot on GRN submit, so Create New Batch stays off. Labels and raw materials stay QC Required, with inspection before purchase. Packaging is QC Required on GRN as well. Finished goods require inspection before delivery. Quality templates are Raw Material, Label, Packaging, and Finished Goods.
+
+Purchase tax follows the item: 5% for juices, concentrates, sugar, salt, tea, spices, water, and cartons; 18% for acids, flavours, colours, bottles, caps, and labels; 40% for the finished bottled drinks.
+
+24 older finished items already hold stock with no batch, including GS-PLMN-GLS-200 which was left untouched. Batch was not turned on for those 24, because that would convert unbatched stock. Some of those older SKU codes also have a second item whose code now comes from the name.
+
+---
+
+## 19 Dec 2026, night — older items, Product BOM, and the request workflow
+
+Older items on thanos.local now have the same purchase details as the items loaded this week: item tax template, quality inspection template, QC on GRN for labels, raw materials, and packaging, and inspection before delivery for finished drinks. Require Lot on GRN is on where the item has no submitted stock transaction without a batch. Items that already have unbatched stock, or a submitted delivery or receipt without a batch, keep batch off. GS-PLMN-GLS-200 is one of those. Good Trip iced tea with HSN 22029920 is on GST 5%. Other finished bottled drinks are on 40%.
+
+The Production Issue Request form is in sections. The recipe field is Product BOM. The BOM form shows litres, bottles, and the Ingredient or Packaging column.
+
+The workflow uses standard actions: Submit, Accept, Start Picking, Confirm Packing, Send for Quality Check, Approve, Issue, Send Back, Return, Close, and Cancel. The states are Draft, Submitted, Accepted, Picking, Packed, Quality Review, Approved, Partially Issued, Issued, Closed, and Cancelled. Start Picking still only suggests lots. Confirm Packing reserves them.
+
+This is on the local site and in the app. It has not been committed.
+
+---
+
+## 19 Dec 2026, night — lot, tax, and QC stay on production items
+
+The earlier pass had put Has Batch, Require Lot on GRN, QC, and a tax template on items that are not production materials. Those flags are now only on the production items that are in the lots and the recipes: ingredients, flavours, concentrates, acids, labels, caps, containers, boxes, and other packaging. Labels stay on GST 18%.
+
+ITEM-00036 Flavour is a variant template. Has Batch, Require Lot on GRN, QC Required, the Packaging inspection template, and the GST 18% tax row were taken off it. ITEM-00034 Bottle and ITEM-00035 Label were put back the same way.
+
+Maintenance spares, including crowner parts, toilet cleaner, and welding items, no longer have Require Lot, QC Required, or the tax row added tonight. Stationery, electrical, heaters, pumps, pipes, and older purchase items that are not in the lots were left without the new flags. Where an item already had a tax template before tonight, that template was put back. GS-PLMN-GLS-200 keeps batch off and its earlier GST 18% template.
+
+Maintenance items that already have opening-stock batches keep Has Batch on, because ERPNext will not turn batch off after a submitted stock transaction. Require Lot and QC stay off on those items.
+
+This is local data on thanos.local. It has not been committed.
+
+---
+
+## 19 Dec 2026, night — notes, store prints, and the issue test
+
+Notes, Remarks, and Close Remarks stay off the form until they are needed. Remarks shows when a remark is written or a line is short. Close Remarks shows when the request is Issued, Partially Issued, or Closed, and stays visible if a close remark is already written.
+
+The picklist print is the store picklist: request, serial, product, operator, batch size, status, and the lot table with supplier, expiry, location, available, and pick quantity. The request print is the store copy: requested quantity, issued quantity, unit, and a picked mark. Both prints have a QR labelled Scan to open. The QR opens the request. On Picking, Scan QR reads the location, the item, and the lot. A test can skip that check. The floor still requires the three scans.
+
+The flow was run on thanos.local. PIR-20261219-0004, serial PS-20261219-0004, went Draft, Submitted, Accepted, Picking, Packed, Quality Review, Approved, and Issued. All 21 lines issued. Store Issue is ISS-20261219-0003. The scans were filled from the chosen lots for the test. Water and the raspberry lime label, plus a few short ingredients, were given opening lots so the recipe could be issued. Hard-refresh the desk so the form and the print buttons load.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — portrait prints and the request as the default sheet
+
+The Production Material Picklist no longer has an Available column. Both the picklist and the Production Material Issue Request sheet print on one A4 portrait page. The company name, K95 Foods Private Limited, is centred and bold above the title. The titles are bold.
+
+Production Issue Request uses the request sheet as its default print. The printer icon opens that sheet. The Print menu keeps Picklist and Download Picklist PDF. Request and Issue Receipt are no longer on that menu.
+
+Checked on thanos.local with PIR-20261219-0004. The picklist shows 23 lot lines and the request sheet shows 21 recipe lines. Both fit one portrait page. Hard-refresh the desk so the Print menu updates.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — landscape picklist, approved return, and lot history
+
+The Production Material Picklist prints on one A4 landscape page. Material, supplier, lot, expiry, location, and pick quantity stay fully visible, and the bottom of the sheet has a signature line. Print has one Picklist button. The print page has Get PDF. The Store Issue receipt uses the same readable Verdana sheet.
+
+The Quantity field on Production Issue Request is labelled Batch Size.
+
+Return opens a Production Issue Return filled from the Store Issues of that request. The store can add or remove a line and change the return quantity. Submit Return waits for the Store Manager. Approve Return puts the quantity back on the same lot and reduces the issued quantity. Connections on the request and the return show the Store Issue history. Issue Again appears only when the request is Partially Issued.
+
+Store Issue is the list of issues the store has posted. Store Lot History shows a lot's opening, issue, return, and reservation rows, with the warehouse and the bin. In is green, Out is red, and Reserve is yellow. The report can be filtered by lot, item, warehouse, From Date, and To Date.
+
+Checked on thanos.local. PIR-20261219-0004 picklist fits one landscape page with 23 lines. PIR-20261219-0003 shows Batch Size and Connections for Store Issue and Production Issue Return. PRET-20261221-0001 is still Draft on that request, and its lines now show the bin. Store Lot History for ERYTHRITOL shows the opening rows, the issue of 0.04, the reservation of 5.85, and the bin. Hard-refresh the desk so the form, the print, and the report load.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — short serial, scan before quality, and QR scan bypass
+
+The production serial is now K95-PIR-0001. The date is no longer part of the number. Older serials such as PS-20261219-0004 stay as they were given.
+
+Before Send for Quality Check, the item and the lot on each pick line must be scanned. Confirm Packing uses the same check, and the location scan stays part of that check.
+
+Store Settings has Store QR Scan Bypass. It is off by default. When it is on, Bypass Location Scan, Bypass Item Scan, and Bypass Lot Scan choose which scans can be skipped. If bypass is on and none of those are ticked, all three can be skipped. A Draft change stays off the floor until Activate.
+
+Checked on thanos.local. Store Settings is Active, the serial prefix is K95-PIR, and Store QR Scan Bypass is off. A new request shows K95-PIR-0002. PIR-20261221-0001 already holds K95-PIR-0001. Older serials such as PS-20261219-0002 stay as they were. With the scans empty, Confirm Packing stops. Turning the bypass on lets that check pass, and turning it off again restores the scan. The bypass ticks appear only when the switch is on. Hard-refresh the desk so Store Settings and the new request serial load.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — pick scans and a smaller quality photo
+
+On Picking, Scan QR fills one unfinished line in this order: location, item, then lot. The location scan is the bin sticker printed from Store Location. The lot scan is the lot sticker printed from the Batch. The item scan is the item code. The lot sticker prints that code as text. The store does not print a separate item sticker. The QR on the picklist, the request sheet, and the Store Issue receipt opens the document. It is not one of the three pick scans.
+
+Quality can use Upload Photo. The picture is shrunk to 1600 pixels on the long side before it is sent. Save also compresses a photo that was attached another way.
+
+Hard-refresh the desk so Upload Photo appears on Quality Review.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — bulk QR stickers and putaway lot buttons
+
+The Batch list and the Store Location list can download QR stickers for the selected rows. The file is one PDF, with one 4×6 sticker on each page.
+
+Store Putaway uses the same lot as the Batch. Lot History, View Ledger, QR Label, and Store are on the putaway. Lot History and View Ledger open that lot. QR Label downloads the lot stickers and the location stickers on the putaway. Store opens the lot or the location. These buttons do not change the putaway or the stock.
+
+Hard-refresh the desk so the list Actions and the putaway buttons load.
+
+Checked on thanos.local. Store Location list downloaded two selected bins as one PDF. Batch list downloaded two selected lots as one PDF, and the Active / Empty / Expired indicators stayed. On submitted PUT-20261216-0001, Lot History opened Store Lot History for LOT-20261216-SAMP-01, View Ledger opened Stock Ledger for that lot, Store opened the lot and location 2-2, and QR Label downloaded the lot sticker and the location sticker. The putaway stayed submitted and its modified time did not change. A new unsaved putaway still shows New Store Location and does not show the lot buttons.
+
+This is local. It has not been committed.
+
+---
+
+## 21 Dec 2026 — putaway lot QR and the scan prompt
+
+The GRN still creates the lot. Store Putaway does not create a second lot. On a saved putaway, QR Label, Create Lot QR writes the QR on the lots already on the lines. Print Lot Stickers and Download Lot Stickers print those lot stickers. The same print and download are there for the locations. These actions do not change the putaway quantity or the stock.
+
+On Picking, the form names the location to scan, then the item, then the lot. Scan QR asks for that same code. A matching scan says the location matched and names the next code. A wrong scan says it was not accepted and does not fill the line. After the lot matches, the line is saved and Verified is set.
+
+Checked on thanos.local. PUT-20261216-0001 created the QR for LOT-20261216-SAMP-01 and opened that lot sticker. The putaway stayed submitted. PIR-20261221-0001 showed Scan location WH1-F1-S2-R4 for Invert Sugar. A wrong bin was rejected. The matching location changed the prompt to Scan item INVERT-SUGAR. That test scan was not saved. The request stayed in Picking with the scan boxes empty.
+
+Hard-refresh the desk so the putaway QR actions and the picking prompt load.
+
+This is local. It has not been committed.
+
+

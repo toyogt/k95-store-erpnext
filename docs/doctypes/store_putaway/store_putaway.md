@@ -11,6 +11,8 @@ Moves received lots from Receiving into a **Warehouse** and records the physical
 
 Split to other places later with Store Transfer.
 
+The putaway uses the same lot as the Batch. The GRN creates that lot. Store Putaway does not create a second lot. QR Label, Create Lot QR writes the QR on those existing lots. Print Lot Stickers and Download Lot Stickers make one 4×6 sticker for each lot on the putaway. The same print and download are there for the locations. Lot History and View Ledger open that lot. Store opens the lot or the location. These buttons do not change the putaway quantity or the stock.
+
 ## MFG / Expiry
 
 Recorded on the lot (Batch). Shown and editable on putaway; changes write back to Batch.

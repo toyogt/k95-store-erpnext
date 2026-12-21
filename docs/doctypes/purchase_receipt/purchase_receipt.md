@@ -33,6 +33,8 @@ When the item has Has Expiry Date, or manufacture or expiry required, Manufactur
 
 A line whose item is QC Required stays a draft until a Quality Inspection for that item, on this GRN, is submitted with status Accepted. Accepted is what allows the item to be used. A Rejected inspection does not. The lot is then received as pending putaway. Receipts already submitted, including PR-26-00001, are not sent back through this check.
 
+Require Lot on GRN and QC Required are set on the production materials that are in the lots and the recipes: ingredients, flavours, concentrates, acids, labels, caps, containers, boxes, and other packaging. Variant templates, maintenance spares, stationery, electrical items, and items that are not in both the lots and the item list do not carry those flags.
+
 ## Where stock lands
 
 Accepted quantity goes to Receiving. Rejected quantity is `custom_damaged_qty` on the good line. On submit, that quantity is copied onto a reject line and received into the Rejected warehouse. Do not also type ERPNext Rejected Quantity, or the stock is doubled.

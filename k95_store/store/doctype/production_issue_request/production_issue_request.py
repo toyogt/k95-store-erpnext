@@ -1,11 +1,39 @@
+from io import BytesIO
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, now_datetime, nowdate
+from frappe.utils import flt, now_datetime
 
 from k95_store.outbound.issue import create_reservations
 from k95_store.outbound.uom_qty import scale_and_convert
 from k95_store.stock.picker import suggest_issue_allocations
+
+def _scan_token(value):
+	"""A scan may be the code itself, or a desk URL whose last part is the code."""
+	text = (value or "").strip()
+	if "/" in text:
+		text = text.rstrip("/").split("/")[-1]
+	return text.lower()
+
+
+def _scan_bypass():
+	"""Which scans Store Settings lets the floor skip."""
+	try:
+		from k95_store.store.doctype.store_settings.store_settings import get_rules
+
+		rules = get_rules()
+	except Exception:
+		rules = {}
+	if not rules.get("store_qr_scan_bypass"):
+		return {"location": False, "item": False, "lot": False}
+	location = bool(rules.get("bypass_location_scan"))
+	item = bool(rules.get("bypass_item_scan"))
+	lot = bool(rules.get("bypass_lot_scan"))
+	if not (location or item or lot):
+		return {"location": True, "item": True, "lot": True}
+	return {"location": location, "item": item, "lot": lot}
+
 
 _LITRE_UOMS = {"litre", "liter", "litres", "liters", "ltr", "l"}
 _PACKAGING_CATEGORIES = {"packaging", "box_type", "cap_type", "container", "label_artwork"}
@@ -31,30 +59,28 @@ def _serial_parts():
 		rules = get_rules()
 	except Exception:
 		rules = {}
-	prefix = (rules.get("serial_prefix") or "PS").strip() or "PS"
+	prefix = (rules.get("serial_prefix") or "K95-PIR").strip() or "K95-PIR"
 	digits = int(rules.get("serial_digits") or 4)
 	return prefix, max(1, min(digits, 8))
 
 
 def next_production_serial():
-	"""Next serial from Store Settings, for example PS-20261217-0001."""
+	"""Next serial from Store Settings, for example K95-PIR-0001."""
 	stem, digits = _serial_parts()
-	prefix = f"{stem}-" + nowdate().replace("-", "") + "-"
-	last = frappe.db.sql(
+	prefix = f"{stem}-"
+	rows = frappe.db.sql(
 		"""
 		select production_serial
 		from `tabProduction Issue Request`
 		where production_serial like %s
-		order by production_serial desc
-		limit 1
 		""",
 		prefix + "%",
 	)
 	seq = 1
-	if last and last[0][0] and str(last[0][0]).startswith(prefix):
-		tail = str(last[0][0])[len(prefix) :]
+	for (serial,) in rows:
+		tail = str(serial or "")[len(prefix) :]
 		if tail.isdigit():
-			seq = int(tail) + 1
+			seq = max(seq, int(tail) + 1)
 	return f"{prefix}{seq:0{digits}d}"
 
 
@@ -209,6 +235,7 @@ class ProductionIssueRequest(Document):
 		if state and state != previous:
 			self._on_state(previous, state)
 		self._check_confirms()
+		self._compress_proofs()
 		self._price_picks()
 		self._price_lines()
 		self._refresh_line_status()
@@ -355,22 +382,20 @@ class ProductionIssueRequest(Document):
 				row.material_type = by_item.get(row.item_code) or "Ingredient"
 
 	def _on_state(self, previous, state):
-		if state == "With Store":
+		if state == "Submitted":
 			if not self.material_lines():
-				frappe.throw(_("Add a recipe and a quantity before asking the store."))
+				frappe.throw(_("Add a recipe and a quantity before submitting the request."))
 			self.status = "sent_to_store"
 		elif state == "Accepted":
-			if previous in ("Issued", "Partially Issue"):
-				self._return_latest_issue()
 			self.status = "accepted"
 		elif state == "Picking":
-			if previous == "With Quality":
+			if previous == "Quality Review":
 				for row in self.picks:
 					row.confirm_item = ""
 					row.confirm_lot = ""
 					row.confirm_location = ""
 					row.verified = 0
-				self.quality_status = "REJECTED_REPICK"
+				self.quality_status = "Sent Back"
 			else:
 				self._suggest_lots()
 			self.status = "picking"
@@ -382,22 +407,22 @@ class ProductionIssueRequest(Document):
 			self._require_verified()
 			self._reserve_suggested()
 			self.status = "picking_done"
-		elif state == "With Quality":
+		elif state == "Quality Review":
 			self._require_verified()
 			if not self.qc_user:
 				frappe.throw(_("Assign a quality person before sending the pick."))
-			self.quality_status = "PENDING"
+			self.quality_status = "Pending"
 			self.status = "picking_done"
 		elif state == "Approved":
 			if not self.proofs:
 				frappe.throw(_("Add a photo of the picked material, save, then approve."))
 			self._require_assigned_quality()
-			self.quality_status = "APPROVED"
+			self.quality_status = "Approved"
 			self.status = "picking_done"
-		elif state in ("Issued", "Partially Issue"):
+		elif state in ("Issued", "Partially Issued"):
 			self._require_partial_remarks()
 			self._post_issue()
-			self.status = "partially_issued" if state == "Partially Issue" else "issued"
+			self.status = "partially_issued" if state == "Partially Issued" else "issued"
 		elif state == "Closed":
 			if not (self.close_remarks or "").strip():
 				frappe.throw(_("A remark is required to close the request."))
@@ -604,18 +629,30 @@ class ProductionIssueRequest(Document):
 		self.set("picks", rows)
 
 	def _check_confirms(self):
+		skip = bool(getattr(frappe.flags, "k95_skip_pick_scans", False))
+		bypass = _scan_bypass()
 		for row in self.picks:
-			item_ok = (row.confirm_item or "").strip().lower() == (row.item_code or "").strip().lower()
-			lot_ok = (row.confirm_lot or "").strip().lower() == (row.lot_id or "").strip().lower()
-			place = (row.confirm_location or "").strip().lower()
+			if skip or bypass["location"]:
+				row.confirm_location = row.confirm_location or row.location_code or row.location
+			if skip or bypass["item"]:
+				row.confirm_item = row.confirm_item or row.item_code
+			if skip or bypass["lot"]:
+				row.confirm_lot = row.confirm_lot or row.lot_id
+			item_ok = skip or bypass["item"] or _scan_token(row.confirm_item) == (row.item_code or "").strip().lower()
+			lot_ok = skip or bypass["lot"] or _scan_token(row.confirm_lot) == (row.lot_id or "").strip().lower()
+			place = _scan_token(row.confirm_location)
 			expected = {
 				(row.location_code or "").strip().lower(),
 				(row.location or "").strip().lower(),
 			}
 			expected.discard("")
-			row.verified = 1 if item_ok and lot_ok and place and place in expected else 0
+			place_ok = skip or bypass["location"] or (place and place in expected)
+			row.verified = 1 if item_ok and lot_ok and place_ok else 0
 
 	def _require_verified(self):
+		if getattr(frappe.flags, "k95_skip_pick_scans", False):
+			self._check_confirms()
+			return
 		self._check_confirms()
 		missing = [
 			row.lot_id or row.item_code
@@ -626,7 +663,7 @@ class ProductionIssueRequest(Document):
 			frappe.throw(_("Start picking so the lots and places are chosen before they are confirmed."))
 		if missing:
 			frappe.throw(
-				_("Confirm the location, the item, and the lot for {0}. Save those scans, then confirm the pick.").format(
+				_("Scan the item and the lot for {0} before this pick can go to quality. Save those scans, then continue.").format(
 					", ".join(missing)
 				)
 			)
@@ -638,6 +675,16 @@ class ProductionIssueRequest(Document):
 		if "System Manager" in frappe.get_roles(user):
 			return
 		frappe.throw(_("Only the assigned quality person can approve this request."))
+
+	def _compress_proofs(self):
+		for row in self.proofs or []:
+			url = (row.image or "").strip()
+			if not url or "-qc.jpg" in url:
+				continue
+			compressed = _compress_proof_file(url, self)
+			if compressed and compressed != url:
+				row.image = compressed
+				_drop_unused_proof_file(url, row.name)
 
 	def _price_picks(self):
 		for row in self.picks:
@@ -709,7 +756,7 @@ class ProductionIssueRequest(Document):
 		issue.flags.ignore_permissions = True
 		issue.submit()
 		self.store_issue = issue.name
-		self.quality_status = "APPROVED"
+		self.quality_status = "Approved"
 		self.status = "issued"
 		for row in self.material_lines():
 			if row.name:
@@ -742,7 +789,7 @@ class ProductionIssueRequest(Document):
 				row.line_status = "Issued"
 				issued_lines += 1
 			elif done > 0.0001:
-				row.line_status = "Partially Issue"
+				row.line_status = "Partially Issued"
 			else:
 				row.line_status = "Open"
 		self.lines_requested = requested
@@ -769,7 +816,7 @@ class ProductionIssueRequest(Document):
 				changed = True
 		if not changed:
 			return
-		if (self.workflow_state or "") in ("With Quality", "Approved", "Issued", "Partially Issue", "Closed"):
+		if (self.workflow_state or "") in ("Quality Review", "Approved", "Issued", "Partially Issued", "Closed"):
 			frappe.throw(_("Lots cannot change after quality approval."))
 		roles = set(frappe.get_roles())
 		if not roles.intersection({"Store Manager", "System Manager"}) and frappe.session.user != "Administrator":
@@ -814,7 +861,7 @@ class ProductionIssueRequest(Document):
 			)
 
 	def send_to_store(self):
-		self.workflow_state = "With Store"
+		self.workflow_state = "Submitted"
 		self.save()
 
 	def start_picking(self):
@@ -823,7 +870,7 @@ class ProductionIssueRequest(Document):
 
 	def issue_to_production(self):
 		frappe.throw(
-			_("Use the workflow actions: Ask Store, Accept, Start Packing, Mark Packed, Send to Quality, Approve, then Issue.")
+			_("Use the workflow actions: Submit, Accept, Start Picking, Confirm Packing, Send for Quality Check, Approve, then Issue.")
 		)
 
 
@@ -867,6 +914,64 @@ def _notify_leftovers(issue):
 			title=_("Plant leftover"),
 			indicator="orange",
 		)
+
+
+def _compress_proof_file(file_url, doc):
+	"""Shrink a quality photo so the phone upload and the stored file stay small."""
+	try:
+		from PIL import Image, ImageOps
+	except ImportError:
+		return file_url
+
+	file_name = frappe.db.get_value("File", {"file_url": file_url}, "name")
+	if not file_name:
+		return file_url
+	file_doc = frappe.get_doc("File", file_name)
+	try:
+		raw = file_doc.get_content()
+		image = Image.open(BytesIO(raw))
+		image = ImageOps.exif_transpose(image)
+		if image.mode != "RGB":
+			image = image.convert("RGB")
+		longest = max(image.width, image.height)
+		if longest > 1600:
+			resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+			image.thumbnail((1600, 1600), resample)
+		buffer = BytesIO()
+		image.save(buffer, format="JPEG", quality=72, optimize=True)
+		content = buffer.getvalue()
+		name = (file_doc.file_name or "").lower()
+		if len(content) >= len(raw) and longest <= 1600 and name.endswith((".jpg", ".jpeg")):
+			return file_url
+		base = (file_doc.file_name or "quality").rsplit(".", 1)[0]
+		saved = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"{base}-qc.jpg",
+				"is_private": 1,
+				"content": content,
+				"attached_to_doctype": doc.doctype,
+				"attached_to_name": None if doc.is_new() else doc.name,
+			}
+		)
+		saved.save(ignore_permissions=True)
+		return saved.file_url
+	except Exception:
+		frappe.log_error(title="Quality photo compress")
+		return file_url
+
+
+def _drop_unused_proof_file(file_url, keep_row=None):
+	filters = {"image": file_url}
+	if keep_row:
+		filters["name"] = ["!=", keep_row]
+	if frappe.db.exists("Production Issue Proof", filters):
+		return
+	if frappe.db.exists("Store Issue Photo", {"image": file_url}):
+		return
+	name = frappe.db.get_value("File", {"file_url": file_url}, "name")
+	if name:
+		frappe.delete_doc("File", name, ignore_permissions=True, force=1)
 
 
 @frappe.whitelist()

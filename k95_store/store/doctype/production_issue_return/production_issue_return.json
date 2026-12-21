@@ -1,0 +1,99 @@
+{
+ "actions": [],
+ "autoname": "PRET-.YYYY.MM.DD.-.####",
+ "creation": "2026-12-21 12:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "production_issue_request",
+  "workflow_state",
+  "production_serial",
+  "remarks",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "production_issue_request",
+   "fieldtype": "Link",
+   "label": "Production Issue Request",
+   "options": "Production Issue Request",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "workflow_state",
+   "fieldtype": "Link",
+   "label": "Status",
+   "options": "Workflow State",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "production_serial",
+   "fieldtype": "Data",
+   "label": "Production Serial",
+   "read_only": 1,
+   "fetch_from": "production_issue_request.production_serial"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Issued Material",
+   "options": "Production Issue Return Item",
+   "reqd": 1
+  }
+ ],
+ "modified": "2026-12-21 13:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Production Issue Return",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Store User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Store Auditor",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

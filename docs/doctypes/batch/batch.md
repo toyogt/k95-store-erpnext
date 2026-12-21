@@ -2,7 +2,11 @@
 
 A lot is an ERPNext Batch. The Store app adds the gate, the GRN, the supplier batch, and the lot status. Stock quantity still lives in the Stock Ledger, by batch and warehouse.
 
-The lot form shows status and the opening-lot flag beside the supplier batch and use-until date. Receipt and Quality stay collapsed until they have a value. The QR code and image sit together at the bottom.
+The lot form shows status and the opening-lot flag beside the supplier batch and use-until date. Receipt and Quality stay collapsed until they have a value. The QR code and image sit together at the bottom. Lot History opens Store Lot History for that lot.
+
+QR Label on the lot prints the 4×6 sticker. The code inside that sticker is the lot id. The sticker also prints the item code as text. A picker scans this sticker as the lot on a Production Issue Request. Store Putaway can also create that lot QR and print the stickers for the lots on the putaway.
+
+On the Batch list, select the lots and use Actions, Download QR Stickers. The download is one PDF, one 4×6 sticker on each page.
 
 Lot ids from a GRN look like `LOT-20261122-0001`. Opening lots use the prefixes `LOT-OPEN-` and `LOT-OS-`.
 

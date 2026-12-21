@@ -1,0 +1,126 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 12:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "store_issue",
+  "issue_line",
+  "request_line",
+  "item_code",
+  "item_name",
+  "lot_id",
+  "location",
+  "location_code",
+  "issued_quantity",
+  "already_returned",
+  "return_quantity",
+  "uom",
+  "valuation_rate"
+ ],
+ "fields": [
+  {
+   "fieldname": "store_issue",
+   "fieldtype": "Link",
+   "label": "Store Issue",
+   "options": "Store Issue",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "issue_line",
+   "fieldtype": "Data",
+   "label": "Issue Line",
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_line",
+   "fieldtype": "Data",
+   "label": "Request Line",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "read_only": 1,
+   "fetch_from": "item_code.item_name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "lot_id",
+   "fieldtype": "Link",
+   "label": "Lot",
+   "options": "Batch",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Link",
+   "label": "Location",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "location_code",
+   "fieldtype": "Data",
+   "label": "Location Code",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "issued_quantity",
+   "fieldtype": "Float",
+   "label": "Issued Qty",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "already_returned",
+   "fieldtype": "Float",
+   "label": "Already Returned",
+   "read_only": 1
+  },
+  {
+   "fieldname": "return_quantity",
+   "fieldtype": "Float",
+   "label": "Return Qty",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "label": "UOM",
+   "options": "UOM",
+   "read_only": 1
+  },
+  {
+   "fieldname": "valuation_rate",
+   "fieldtype": "Currency",
+   "label": "Valuation Rate",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "modified": "2026-12-21 12:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Store",
+ "name": "Production Issue Return Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 0
+}

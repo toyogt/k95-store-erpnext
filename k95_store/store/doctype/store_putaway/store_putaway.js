@@ -50,6 +50,61 @@ frappe.ui.form.on("Store Putaway", {
 		if (frm.doc.docstatus === 0) {
 			frm.add_custom_button(__("New Store Location"), () => _quick_location(frm), __("Store"));
 		}
+		if (!frm.is_new()) {
+			frm.add_custom_button(__("Lot History"), () => {
+				_choose_putaway_value(frm, "lot_id", __("Lot"), (lot_id) => {
+					frappe.set_route("query-report", "Store Lot History", { lot_id });
+				});
+			});
+			frm.add_custom_button(__("View Ledger"), () => {
+				_choose_putaway_value(frm, "lot_id", __("Lot"), (lot_id) => {
+					frappe.route_options = { batch_no: lot_id };
+					frappe.set_route("query-report", "Stock Ledger");
+				});
+			});
+			frm.add_custom_button(__("Create Lot QR"), () => {
+				const lots = _putaway_values(frm, "lot_id");
+				if (!lots.length) {
+					frappe.msgprint(__("This putaway has no lot yet."));
+					return;
+				}
+				frappe.call({
+					method: "k95_store.stock.qr.ensure_lot_qrs",
+					args: { names: lots },
+					freeze: true,
+					freeze_message: __("Creating lot QR…"),
+					callback(r) {
+						const count = (r.message && r.message.count) || lots.length;
+						frappe.show_alert({
+							message: __("Lot QR created for {0} lot(s).", [count]),
+							indicator: "green",
+						});
+					},
+				});
+			}, __("QR Label"));
+			frm.add_custom_button(__("Print Lot Stickers"), () => {
+				k95_store.label.print_bulk("Batch", _putaway_values(frm, "lot_id"));
+			}, __("QR Label"));
+			frm.add_custom_button(__("Download Lot Stickers"), () => {
+				k95_store.label.download_bulk("Batch", _putaway_values(frm, "lot_id"));
+			}, __("QR Label"));
+			frm.add_custom_button(__("Print Location Stickers"), () => {
+				k95_store.label.print_bulk("Store Location", _putaway_values(frm, "store_location"));
+			}, __("QR Label"));
+			frm.add_custom_button(__("Download Location Stickers"), () => {
+				k95_store.label.download_bulk("Store Location", _putaway_values(frm, "store_location"));
+			}, __("QR Label"));
+			frm.add_custom_button(__("Open Lot"), () => {
+				_choose_putaway_value(frm, "lot_id", __("Lot"), (lot_id) => {
+					frappe.set_route("Form", "Batch", lot_id);
+				});
+			}, __("Store"));
+			frm.add_custom_button(__("Open Location"), () => {
+				_choose_putaway_value(frm, "store_location", __("Location"), (location) => {
+					frappe.set_route("Form", "Store Location", location);
+				});
+			}, __("Store"));
+		}
 	},
 	grn(frm) {
 		if (!frm.doc.grn) {
@@ -160,6 +215,39 @@ frappe.ui.form.on("Store Putaway Item", {
 			});
 	},
 });
+
+function _putaway_values(frm, fieldname) {
+	const values = [];
+	(frm.doc.items || []).forEach((row) => {
+		const value = (row[fieldname] || "").trim();
+		if (value && !values.includes(value)) {
+			values.push(value);
+		}
+	});
+	return values;
+}
+
+function _choose_putaway_value(frm, fieldname, label, then) {
+	const values = _putaway_values(frm, fieldname);
+	if (!values.length) {
+		frappe.msgprint(__("This putaway has no {0} yet.", [label.toLowerCase()]));
+		return;
+	}
+	if (values.length === 1) {
+		then(values[0]);
+		return;
+	}
+	frappe.prompt(
+		{
+			fieldname: "value",
+			fieldtype: "Select",
+			label: label,
+			options: values.join("\n"),
+			reqd: 1,
+		},
+		(picked) => then(picked.value)
+	);
+}
 
 function _quick_location(frm) {
 	const warehouse = frm.doc.store || (frm.doc.items || []).map((r) => r.location).find(Boolean);
