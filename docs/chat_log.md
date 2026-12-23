@@ -791,5 +791,13 @@ Recipe Quality Approver can approve a Production Issue Request. Upload Photos ta
 
 Saving that rename first failed with Could not find Action: Accept Request, because the new action name was not in Workflow Action Master. This Frappe checks those links before the workflow validate step, so the save now creates a missing action name and a missing state name before that check. The local Accept action was left as Accept. Production was not touched.
 
+---
+
+## 23 Dec 2026 — dev deploy of the Production Issue Request completion
+
+Pushed to https://github.com/toyogt/k95-store-erpnext on main. Commit `5f03359`, message "Complete Production Issue Request form, scan, and approval."
+
+Deployed that commit to https://dev-erpnext.k95foods.com. The dev database was backed up first as `20261223_181614-dev-erpnext_k95foods_com-database.sql.gz`. The server moved from `1cbddcc` to `5f03359`. Dev migrate, build, cache clear, and the bench restart finished. The login page responds. Dev has Recipe Quality Approver, the hidden new-request sections, Scan on the materials line, and Master QR on Store Settings. Today's dev master QR date is 2026-12-23. Allow Partial Issue on dev is off. Production was not migrated. The bench restart is shared, so production web processes restarted with it.
+
 
 
