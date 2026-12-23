@@ -769,5 +769,13 @@ The Ingredients and Packaging grids wrapped the lot columns onto a second line, 
 
 The separate materials table is gone. Ingredients and Packaging are line grids like Picking. The default columns are Item, Requested Qty, Lot, and Location. The gear on the grid chooses the other columns, including Supplier, MFG, Expiry, Scan, and Method. PIR-20261219-0003 was not saved. Production was not touched.
 
+---
+
+## 23 Dec 2026 — dev deploy of the issue line columns
+
+Pushed to https://github.com/toyogt/k95-store-erpnext on main. Commit `7b25437`, message "Show lot details on issue lines and block partial issue by default."
+
+Deployed that commit to https://dev-erpnext.k95foods.com. The dev database was backed up first as `20261223_160433-dev-erpnext_k95foods_com-database.sql.gz`. The server moved from `e20c84e` to `7b25437`. Dev migrate, build, cache clear, and the bench restart finished. The login page responds. Production Issue Request Item on dev has Lot and Location on the line, and Supplier, MFG, Expiry, Scan, and Method are available from the grid gear. Allow Partial Issue is on Store Settings. Production was not migrated. The bench restart is shared, so production web processes restarted with it.
+
 
 
