@@ -126,6 +126,13 @@ def _line_dict(row):
 		"line_status": getattr(row, "line_status", None),
 		"partial_remark": getattr(row, "partial_remark", None),
 		"lot_allocations": row.lot_allocations,
+		"lot_id": getattr(row, "lot_id", None),
+		"lot_location": getattr(row, "lot_location", None),
+		"supplier": getattr(row, "supplier", None),
+		"manufacturing_date": getattr(row, "manufacturing_date", None),
+		"expiry_date": getattr(row, "expiry_date", None),
+		"scan_status": getattr(row, "scan_status", None),
+		"pick_method": getattr(row, "pick_method", None),
 	}
 
 
@@ -218,7 +225,39 @@ def _lot_rate(lot_id, warehouse):
 	return flt(opening)
 
 
+def _partial_issue_allowed():
+	"""Store Settings decides whether a short line can leave Picking."""
+	try:
+		from k95_store.store.doctype.store_settings.store_settings import get_rules
+
+		return bool(get_rules().get("allow_partial_issue"))
+	except Exception:
+		return False
+
+
+def _join_values(values):
+	seen = []
+	for value in values:
+		text = str(value or "").strip()
+		if text and text not in seen:
+			seen.append(text)
+	return ", ".join(seen)
+
+
+def _scan_label(total, scanned):
+	if not total:
+		return ""
+	if scanned >= total:
+		return "Scanned"
+	if scanned:
+		return "Partial"
+	return "Not scanned"
+
+
 class ProductionIssueRequest(Document):
+	def onload(self):
+		self._refresh_line_display()
+
 	def validate(self):
 		self._assign_serial()
 		self._validate_unique_serial()
@@ -240,6 +279,7 @@ class ProductionIssueRequest(Document):
 		self._price_lines()
 		self._refresh_line_status()
 		self._mark_partial_flag()
+		self._refresh_line_display()
 
 	def before_insert(self):
 		self._assign_serial()
@@ -402,10 +442,12 @@ class ProductionIssueRequest(Document):
 		elif state == "Packed":
 			self._require_verified()
 			self._reserve_suggested()
+			self._require_complete_pick()
 			self.status = "picking_done"
 		elif state == "Pick Confirmed":
 			self._require_verified()
 			self._reserve_suggested()
+			self._require_complete_pick()
 			self.status = "picking_done"
 		elif state == "Quality Review":
 			self._require_verified()
@@ -420,6 +462,10 @@ class ProductionIssueRequest(Document):
 			self.quality_status = "Approved"
 			self.status = "picking_done"
 		elif state in ("Issued", "Partially Issued"):
+			if state == "Partially Issued" and not _partial_issue_allowed():
+				frappe.throw(
+					_("Partial issue is off in Store Settings. Pack the full quantity, or turn Allow Partial Issue on.")
+				)
 			self._require_partial_remarks()
 			self._post_issue()
 			self.status = "partially_issued" if state == "Partially Issued" else "issued"
@@ -482,6 +528,12 @@ class ProductionIssueRequest(Document):
 			row.lot_allocations = frappe.as_json(allocations)
 		if not any_stock:
 			frappe.throw(_("Packing starts only when at least one open line has free stock."))
+		if short and not _partial_issue_allowed():
+			frappe.throw(
+				_(
+					"Picking stops until every open line has its full quantity. Short: {0}. Turn on Allow Partial Issue in Store Settings to pack a short line."
+				).format(", ".join(short))
+			)
 		self._set_picks_from_lines()
 		if warnings:
 			frappe.msgprint(
@@ -587,6 +639,67 @@ class ProductionIssueRequest(Document):
 		if not any(row.get("reservation") for row in rebuilt):
 			frappe.throw(_("Nothing could be reserved. Add stock and mark packed again."))
 		self.set("picks", rebuilt)
+
+	def _require_complete_pick(self):
+		"""With partial issue off, every open line must be covered before packing."""
+		if _partial_issue_allowed():
+			return
+		short = []
+		for row in self.material_lines():
+			need = flt(row.requested_quantity) - flt(row.issued_quantity)
+			if need <= 0.0001:
+				continue
+			held = sum(flt(pick.quantity) for pick in self.picks if pick.item_code == row.item_code)
+			if held + 0.0001 < need:
+				short.append(row.item_code)
+		if short:
+			frappe.throw(
+				_(
+					"Confirm Packing stops until every line is fully picked. Short: {0}. Turn on Allow Partial Issue in Store Settings to pack a short line."
+				).format(", ".join(short))
+			)
+
+	def _refresh_line_display(self):
+		"""Show the chosen lots on the recipe line. Does not change stock."""
+		from k95_store.outbound.print_helpers import _lot_meta
+
+		picks_by_item = {}
+		for pick in self.picks or []:
+			picks_by_item.setdefault(pick.item_code, []).append(pick)
+		for line in self.material_lines():
+			picks = picks_by_item.get(line.item_code) or []
+			raw = frappe.parse_json(line.lot_allocations) if line.lot_allocations else []
+			allocs = {row.get("lot_id"): row for row in (raw or []) if row.get("lot_id")}
+			sources = picks or list(allocs.values())
+			lots, places, suppliers, mfgs, expiries, methods = [], [], [], [], [], []
+			scanned = 0
+			for source in sources:
+				if isinstance(source, dict):
+					lot = source.get("lot_id")
+					place = source.get("location_code") or source.get("warehouse")
+					method = source.get("method")
+					verified = 0
+				else:
+					lot = source.lot_id
+					place = source.location_code or source.location
+					method = (allocs.get(lot) or {}).get("method")
+					verified = source.verified
+				meta = _lot_meta(lot)
+				lots.append(lot)
+				places.append(place)
+				suppliers.append(meta.get("supplier"))
+				mfgs.append(meta.get("mfg"))
+				expiries.append(meta.get("expiry") or (source.get("expiry_date") if isinstance(source, dict) else ""))
+				methods.append(method or meta.get("method"))
+				if verified:
+					scanned += 1
+			line.lot_id = _join_values(lots)
+			line.lot_location = _join_values(places)
+			line.supplier = _join_values(suppliers)
+			line.manufacturing_date = _join_values(mfgs)
+			line.expiry_date = _join_values(expiries)
+			line.pick_method = _join_values(methods)
+			line.scan_status = _scan_label(len(sources), scanned)
 
 	def _sync_picks(self):
 		reservations = frappe.get_all(

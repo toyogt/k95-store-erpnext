@@ -691,4 +691,83 @@ Hard-refresh the desk so the putaway QR actions and the picking prompt load.
 
 This is local. It has not been committed.
 
+---
+
+## 21 Dec 2026 — GitHub push and dev deploy
+
+Pushed to https://github.com/toyogt/k95-store-erpnext on main. Commit `e20c84e`, message "Add production return, lot QR stickers, and pick scan guidance."
+
+Deployed that commit to https://dev-erpnext.k95foods.com. The dev database was backed up first as `20261221_173735-dev-erpnext_k95foods_com-database.sql.gz`. The server moved from `9907e27` to `e20c84e`, which also brought in `023097c` and `4727190`. Dev migrate, build, cache clear, and the bench restart finished. Production Issue Request, Production Issue Return, and Store Lot History are on the dev site. The login page responds. Production was not migrated. The bench restart is shared, so production web processes restarted with it.
+
+Hard-refresh the desk on the dev site so the new forms load.
+
+---
+
+## 22 Dec 2026 — end-to-end store process on the dev site
+
+The store process was run on https://dev-erpnext.k95foods.com. Production was not touched. The earlier receipts PR-26-00001, PR-26-00002, and PR-26-00003 were left as they were. GS-PLMN-GLS-200 still has batch off.
+
+The dev site had no store bins, no recipes, and no lot-required items, so the test used its own records: supplier K95 E2E TEST SUPPLIER, items ITEM-00382, ITEM-00383, and ITEM-00384, recipe BOM-ITEM-00384-001, and bin E2E-F1-S1-R1 in Stores - KFPL. An earlier setup pass also left unused items ITEM-00379, ITEM-00380, and ITEM-00381, and recipe BOM-ITEM-00381-001.
+
+Gate Entry GE-2026-00004 was submitted and stayed OPEN. Quality Inspection MAT-QA-2026-00001 was accepted on that gate. Saving GRN PR-26-00004 then stopped, because the gate inspection was linked on the line while that inspection was not yet pointed at the GRN. After the inspection was pointed at PR-26-00004, the GRN submitted. It created LOT-20261222-K95E-01 and LOT-20261222-K95E-02, received 2 Kg and 20 Nos into Receiving - KFPL, and closed the gate.
+
+Store Putaway PUT-20261222-0001 moved those same lots into Stores - KFPL, bin E2E-F1-S1-R1. It did not create a second lot. Receiving was left at zero. Lot QR stickers were written on the existing lots.
+
+Production Issue Request PIR-20261222-0001 took serial K95-PIR-0001. Start Picking suggested the lots and reserved nothing. A wrong scan left the line unverified, and Confirm Packing stopped. Matching location, item, and lot scans let Confirm Packing reserve both lines. Quality approved with a photo, and Issue posted Store Issue ISS-20261222-0001. Stores then held 1 Kg and 10 Nos.
+
+Production Issue Return PRET-20261222-0001 returned 0.25 Kg of LOT-20261222-K95E-01 after manager approval. That lot went from 1 Kg to 1.25 Kg. The request is Partially Issued, fill rate 50. The ingredient line is Partially Issued and the pack line is Issued.
+
+A valid quality photo was compressed to a private JPEG named with -qc.jpg. The photo left on the request is the small test picture, which the compressor could not read.
+
+The desk at https://dev-erpnext.k95foods.com/login answered from the server. It did not open from this machine, so the forms were checked from the documents rather than by clicking through the desk.
+
+---
+
+## 22 Dec 2026 — why the dev process test stopped
+
+The GRN save failed because two checks disagree. A gate inspection is created with the gate entry and with no GRN yet. On the first GRN save, ERPNext checks the line before the store hook runs, so an empty Quality Inspection passes. The store hook then writes the gate inspection onto the line. The next save runs the ERPNext check first. That check requires the inspection to already name this Purchase Receipt. The store writes that GRN onto the inspection only when the GRN is submitted, so the save stops before submit can do it.
+
+The photo left on PIR-20261222-0001 stayed a PNG because the test picture was a broken 1×1 PNG. The compressor could not read it and kept the original file. A valid photo was compressed to a private JPEG named with -qc.jpg.
+
+The desk did not open from this machine because the browser and the local request to https://dev-erpnext.k95foods.com timed out. The same login page answered from the server.
+
+---
+
+## 22 Dec 2026 — how to fix the gate inspection save
+
+The GRN already has its name before the first save. When the store links a gate inspection onto a GRN line, that same save can write the GRN onto the inspection: Reference Type Purchase Receipt, and Reference Name set to this GRN. The next save then passes the ERPNext check, because the inspection already names this receipt. Submit can keep the same write for an inspection that was linked another way.
+
+If that draft GRN is deleted, or a submitted GRN is cancelled, the inspection should keep the gate entry and lose the GRN reference, so a later GRN from the same gate can pick it up again. The Accepted check on submit stays as it is.
+
+---
+
+## 23 Dec 2026 — lemongrass zero sugar recipe on the dev site
+
+Created the recipe on https://dev-erpnext.k95foods.com from the local recipe. The finished item TK-LGRS-ZS-GLS-330 was already on the dev site. BOM-TK-LGRS-ZS-GLS-330-001 is submitted, active, and default. One batch is 1000 litres and 2800 bottles.
+
+The recipe lines are 330-ML-AMBER-GLASS-BOTTLE-AIBA 3100, WHATSAPP-CAPS-TOYO-RED-AND-WHITE 3100, HOT-WATER-FOR-TEA 200, BLACK-TEA-CTC 2.2, GREEN-TEA 0.625, ERYTHRITOL 45, VITAMIN-E 0.006, PSB-1250 0.085, NSF-12 0.017, ACETIC-ACID 0.5, LACTIC-ACID 0.5, WATER 800, LEMON-GREEN-IFF 0.922, KOMBUCHA-DELHI-BOX 260, KOMBUCHA-DELHI-PARTITION 260, and TOYO-KOMBUCHA-LEMONGRASS-ZERO-SUGAR-LABEL 3600.
+
+ACETIC-ACID was already on the dev site and was left as it was. The other 15 recipe items were created with lot and QC required. Older dev items such as BLACK TEA CTC BOP and Labels Lemon Grass Zero were left as they were. No stock was received. Production was not touched.
+
+---
+
+## 23 Dec 2026 — lot details on the issue request, and partial issue
+
+On Production Issue Request, each Ingredients and Packaging line now shows the lot, the location, the supplier, the manufacture date, the expiry date, the scan status, and the method, FEFO or FIFO. The old Lot Allocations column was the stored lot list and is hidden. Opening PIR-20261219-0003 fills those columns without saving the request. DATE-SYRUP shows LOT-20261004-42ON, WH1-F1-S2-R1, SARIKA VENTURE PVT LTD, 01-06-2026, 06-11-2028, Scanned, FEFO. WATER has no supplier or expiry on the lot, so those two stay blank and the method is FIFO.
+
+Store Settings has Allow Partial Issue. It is off. While it is off, Start Picking stops if any open line cannot get its full quantity, and Confirm Packing stops if any open line is still short. A short line cannot be issued. While it is on, the earlier short-line remark still applies. Local Store Settings is Active, so the floor already follows the off setting. The three local requests still in Picking are short, and Confirm Packing on them now stops. Those requests were not saved. Production was not touched.
+
+---
+
+## 23 Dec 2026 — materials table formatting
+
+The Ingredients and Packaging grids wrapped the lot columns onto a second line, repeated the Lot headers, and cut the lot, location, supplier, and dates. Those two tables now use one row per item. The columns are No., Item, Requested, UOM, Lot, Location, Supplier, MFG, Expiry, Scan, and Method. A narrow window scrolls sideways. PIR-20261219-0003 was not saved. Production was not touched.
+
+---
+
+## 23 Dec 2026 — materials lines use the Picking grid
+
+The separate materials table is gone. Ingredients and Packaging are line grids like Picking. The default columns are Item, Requested Qty, Lot, and Location. The gear on the grid chooses the other columns, including Supplier, MFG, Expiry, Scan, and Method. PIR-20261219-0003 was not saved. Production was not touched.
+
+
 

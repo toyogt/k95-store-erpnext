@@ -14,6 +14,13 @@
   "display_uom",
   "issue_quantity",
   "issued_quantity",
+  "lot_id",
+  "lot_location",
+  "supplier",
+  "manufacturing_date",
+  "expiry_date",
+  "scan_status",
+  "pick_method",
   "lot_allocations",
   "line_cost",
   "line_status",
@@ -33,8 +40,7 @@
    "fieldtype": "Select",
    "label": "Material",
    "options": "Ingredient\nPackaging",
-   "read_only": 1,
-   "in_list_view": 1
+   "read_only": 1
   },
   {
    "fieldname": "recipe_uom",
@@ -54,8 +60,7 @@
    "fieldname": "uom",
    "fieldtype": "Link",
    "label": "Stock UOM",
-   "options": "UOM",
-   "in_list_view": 1
+   "options": "UOM"
   },
   {
    "fieldname": "requested_quantity",
@@ -69,16 +74,14 @@
    "fieldname": "display_quantity",
    "fieldtype": "Float",
    "label": "Display Qty",
-   "read_only": 1,
-   "in_list_view": 1
+   "read_only": 1
   },
   {
    "fieldname": "display_uom",
    "fieldtype": "Link",
    "label": "Display UOM",
    "options": "UOM",
-   "read_only": 1,
-   "in_list_view": 1
+   "read_only": 1
   },
   {
    "fieldname": "issue_quantity",
@@ -92,16 +95,61 @@
    "default": "0"
   },
   {
+   "fieldname": "lot_id",
+   "fieldtype": "Data",
+   "label": "Lot",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "lot_location",
+   "fieldtype": "Data",
+   "label": "Location",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "supplier",
+   "fieldtype": "Data",
+   "label": "Supplier",
+   "read_only": 1
+  },
+  {
+   "fieldname": "manufacturing_date",
+   "fieldtype": "Data",
+   "label": "MFG",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expiry_date",
+   "fieldtype": "Data",
+   "label": "Expiry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scan_status",
+   "fieldtype": "Data",
+   "label": "Scan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pick_method",
+   "fieldtype": "Data",
+   "label": "Method",
+   "read_only": 1
+  },
+  {
    "fieldname": "lot_allocations",
    "fieldtype": "Small Text",
-   "label": "Lot Allocations"
+   "label": "Lot Allocations",
+   "hidden": 1,
+   "read_only": 1
   },
   {
    "fieldname": "line_cost",
    "fieldtype": "Currency",
    "label": "Line Cost",
    "read_only": 1,
-   "in_list_view": 1,
    "description": "Cost of the lots chosen for this line."
   },
   {
@@ -110,8 +158,7 @@
    "label": "Line Status",
    "options": "Open\nPartially Issued\nIssued",
    "default": "Open",
-   "read_only": 1,
-   "in_list_view": 1
+   "read_only": 1
   },
   {
    "fieldname": "partial_remark",

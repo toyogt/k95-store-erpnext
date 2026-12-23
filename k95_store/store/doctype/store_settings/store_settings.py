@@ -14,6 +14,7 @@ SNAPSHOT_FIELDS = (
 	"float_epsilon",
 	"landed_cost_account",
 	"near_expiry_days",
+	"allow_partial_issue",
 	"production_wip_warehouse",
 	"labelling_wip_warehouse",
 	"serial_prefix",

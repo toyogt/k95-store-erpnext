@@ -17,6 +17,7 @@ One setup record for the site. GRN, putaway, issue, and returns read it. If comp
 | Production WIP / Labelling WIP | Warehouses of their own. Ingredient lines are taken from Production WIP first. Packaging lines are taken from Labelling WIP first. |
 | Store Priority | Extra warehouses, priority 1 first. |
 | Near Expiry Warning Days | Default 3. The lot can still be picked. Expired lots are left out. |
+| Allow Partial Issue | Off by default. Off: Start Picking and Confirm Packing stop unless every open line has its full quantity and every lot is scanned. On: a short line can be packed and issued after a remark. The floor follows this only after Activate. |
 | Production Serial Prefix and Digits | Default K95-PIR and 4, so a serial looks like K95-PIR-0001. |
 | Lot Prefix / Opening Lot Prefix | Defaults LOT and LOT-OPEN. |
 | Store QR Scan Bypass | Off by default. On, the floor may skip the scans ticked below. If none are ticked, location, item, and lot can all be skipped. The floor follows this only after Activate. |

@@ -18,6 +18,7 @@
   "landed_cost_account",
   "issue_section",
   "near_expiry_days",
+  "allow_partial_issue",
   "production_wip_warehouse",
   "labelling_wip_warehouse",
   "store_priorities",
@@ -121,6 +122,13 @@
    "label": "Near Expiry Warning Days",
    "default": "3",
    "description": "Lots inside this many days still can be picked. The pick shows a warning. Expired lots are left out."
+  },
+  {
+   "fieldname": "allow_partial_issue",
+   "fieldtype": "Check",
+   "label": "Allow Partial Issue",
+   "default": "0",
+   "description": "Off: Start Picking and Confirm Packing stop unless every open line has its full quantity and every lot is scanned. On: a short line can be packed and issued after a remark."
   },
   {
    "fieldname": "production_wip_warehouse",
