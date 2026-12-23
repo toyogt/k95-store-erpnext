@@ -96,7 +96,8 @@
   {
    "fieldname": "section_quantity",
    "fieldtype": "Section Break",
-   "label": "Batch Size"
+   "label": "Batch Size",
+   "depends_on": "eval:doc.litres_per_batch || doc.calculated_litres"
   },
   {
    "fieldname": "litres_per_batch",
@@ -149,7 +150,8 @@
   {
    "fieldname": "section_status",
    "fieldtype": "Section Break",
-   "label": "Status"
+   "label": "Status",
+   "depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "workflow_state",
@@ -159,7 +161,8 @@
    "read_only": 1,
    "allow_on_submit": 1,
    "in_list_view": 1,
-   "in_standard_filter": 1
+   "in_standard_filter": 1,
+   "depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "status",
@@ -176,21 +179,24 @@
    "label": "Quality Status",
    "options": "Not Assigned\nPending\nApproved\nSent Back\nRejected",
    "default": "Not Assigned",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.quality_status && doc.quality_status != 'Not Assigned'"
   },
   {
    "fieldname": "qc_user",
    "fieldtype": "Link",
    "label": "Quality Person",
    "options": "User",
-   "description": "Store assigns the person who will approve the pick."
+   "description": "Any Recipe Quality Approver can approve. This names one person when the store wants that.",
+   "depends_on": "eval:doc.qc_user || ['Packed','Quality Review'].includes(doc.workflow_state)"
   },
   {
    "fieldname": "store_issue",
    "fieldtype": "Link",
    "label": "Store Issue",
    "options": "Store Issue",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "store_issue"
   },
   {
    "fieldname": "column_status",
@@ -201,25 +207,29 @@
    "fieldtype": "Currency",
    "label": "Material Cost",
    "read_only": 1,
+   "depends_on": "eval:doc.material_cost",
    "description": "Total cost of the lots chosen for this request."
   },
   {
    "fieldname": "lines_requested",
    "fieldtype": "Int",
    "label": "Requested Lines",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.lines_issued"
   },
   {
    "fieldname": "lines_issued",
    "fieldtype": "Int",
    "label": "Issued Lines",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.lines_issued"
   },
   {
    "fieldname": "fill_rate",
    "fieldtype": "Percent",
    "label": "Fill Rate",
    "read_only": 1,
+   "depends_on": "eval:doc.lines_issued",
    "description": "Issued lines divided by requested lines. A partial line stays in the requested count."
   },
   {
@@ -246,12 +256,14 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks",
+   "description": "One remark for a short issue. Only the Store Manager can issue after this remark.",
    "depends_on": "eval:doc.remarks || doc.will_partial"
   },
   {
    "fieldname": "section_materials",
    "fieldtype": "Section Break",
-   "label": "Materials"
+   "label": "Materials",
+   "depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "ingredients",
@@ -286,7 +298,7 @@
    "fieldtype": "Table",
    "label": "Chosen Lots",
    "options": "Production Issue Pick",
-   "description": "The store chooses the lot and the bin. The picker confirms that place, the item, and the lot before the pick can move on.",
+   "description": "Scan the lot, then the location shown for that lot. Any line can be scanned. The recipe is verified when every line is confirmed.",
    "depends_on": "eval:['Picking','Packed','Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
   },
   {
@@ -300,7 +312,7 @@
    "fieldtype": "Table",
    "label": "Quality Proof",
    "options": "Production Issue Proof",
-   "description": "Quality adds a photo of the picked material, saves, then approves. Upload Photo shrinks the picture before it is stored.",
+   "description": "Quality adds photos of the picked material, saves, then approves. Upload Photos can take several pictures at once.",
    "depends_on": "eval:['Quality Review','Approved','Partially Issued','Issued','Closed'].includes(doc.workflow_state)"
   }
  ],
@@ -370,6 +382,13 @@
   },
   {
    "role": "Quality Officer",
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Recipe Quality Approver",
    "read": 1,
    "write": 1,
    "report": 1,

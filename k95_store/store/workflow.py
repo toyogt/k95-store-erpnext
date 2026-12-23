@@ -1,4 +1,13 @@
 import frappe
+from frappe.workflow.doctype.workflow.workflow import Workflow
+
+
+class K95Workflow(Workflow):
+	"""Create a renamed action or state before the link check."""
+
+	def _validate_links(self):
+		ensure_workflow_names(self)
+		return super()._validate_links()
 
 
 EDIT_ROLES = {
@@ -408,7 +417,7 @@ PIR_EDIT_ROLES = {
 	"Accepted": ["Store User", "Store Manager", "System Manager"],
 	"Picking": ["Store User", "Store Manager", "System Manager"],
 	"Packed": ["Store User", "Store Manager", "System Manager"],
-	"Quality Review": ["Quality Officer", "System Manager"],
+	"Quality Review": ["Quality Officer", "Recipe Quality Approver", "System Manager"],
 	"Approved": ["Store User", "Store Manager", "System Manager"],
 	"Partially Issued": ["Store User", "Store Manager", "System Manager"],
 	"Issued": ["Store Manager", "System Manager"],
@@ -453,19 +462,20 @@ PIR_TRANSITIONS = [
 	("Picking", "Confirm Packing", "Packed", "System Manager", None),
 	("Picking", "Cancel", "Cancelled", "Store Manager", None),
 	("Picking", "Cancel", "Cancelled", "System Manager", None),
-	("Packed", "Send for Quality Check", "Quality Review", "Store User", "doc.qc_user"),
-	("Packed", "Send for Quality Check", "Quality Review", "Store Manager", "doc.qc_user"),
-	("Packed", "Send for Quality Check", "Quality Review", "System Manager", "doc.qc_user"),
+	("Packed", "Send for Quality Check", "Quality Review", "Store User", None),
+	("Packed", "Send for Quality Check", "Quality Review", "Store Manager", None),
+	("Packed", "Send for Quality Check", "Quality Review", "System Manager", None),
 	("Packed", "Cancel", "Cancelled", "Store Manager", None),
 	("Packed", "Cancel", "Cancelled", "System Manager", None),
 	("Quality Review", "Approve", "Approved", "Quality Officer", None),
+	("Quality Review", "Approve", "Approved", "Recipe Quality Approver", None),
 	("Quality Review", "Approve", "Approved", "System Manager", None),
 	("Quality Review", "Send Back", "Picking", "Quality Officer", None),
+	("Quality Review", "Send Back", "Picking", "Recipe Quality Approver", None),
 	("Quality Review", "Send Back", "Picking", "System Manager", None),
 	("Approved", "Issue", "Issued", "Store User", "not doc.will_partial"),
 	("Approved", "Issue", "Issued", "Store Manager", "not doc.will_partial"),
 	("Approved", "Issue", "Issued", "System Manager", "not doc.will_partial"),
-	("Approved", "Issue", "Partially Issued", "Store User", "doc.will_partial"),
 	("Approved", "Issue", "Partially Issued", "Store Manager", "doc.will_partial"),
 	("Approved", "Issue", "Partially Issued", "System Manager", "doc.will_partial"),
 	("Partially Issued", "Issue Again", "Picking", "Store User", None),
@@ -493,8 +503,11 @@ def ensure_production_issue_workflow():
 		_ensure_named("Workflow Action Master", "workflow_action_name", action)
 
 	workflow_name = "Production Issue Request"
+	kept_actions = {}
 	if frappe.db.exists("Workflow", workflow_name):
 		doc = frappe.get_doc("Workflow", workflow_name)
+		for row in doc.transitions:
+			kept_actions[(row.state, row.next_state, row.allowed)] = row.action
 	else:
 		doc = frappe.new_doc("Workflow")
 		doc.workflow_name = workflow_name
@@ -521,6 +534,8 @@ def ensure_production_issue_workflow():
 	for state, action, next_state, role, condition in PIR_TRANSITIONS:
 		if not frappe.db.exists("Role", role):
 			continue
+		action = kept_actions.get((state, next_state, role)) or action
+		_ensure_named("Workflow Action Master", "workflow_action_name", action)
 		doc.append(
 			"transitions",
 			{
@@ -770,6 +785,21 @@ def ensure_production_issue_return_workflow():
 			},
 		)
 	doc.save(ignore_permissions=True)
+
+
+def ensure_workflow_names(doc, method=None):
+	"""Create a missing action or state before the workflow save checks the links."""
+	for row in doc.get("states") or []:
+		state = (row.state or "").strip()
+		if state:
+			_ensure_named("Workflow State", "workflow_state_name", state)
+	for row in doc.get("transitions") or []:
+		action = (row.action or "").strip()
+		if action:
+			_ensure_named("Workflow Action Master", "workflow_action_name", action)
+		for state in ((row.state or "").strip(), (row.next_state or "").strip()):
+			if state:
+				_ensure_named("Workflow State", "workflow_state_name", state)
 
 
 def _ensure_named(doctype, fieldname, value, extra=None):

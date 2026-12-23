@@ -32,6 +32,11 @@ SNAPSHOT_FIELDS = (
 
 
 class StoreSettings(Document):
+	def onload(self):
+		code = current_master_qr()
+		self.master_qr_code = code
+		self.master_qr_date = frappe.utils.nowdate()
+
 	def validate(self):
 		if self.workflow_state == "Active":
 			self.active_snapshot = _snapshot_json(self)
@@ -53,6 +58,34 @@ def _snapshot_json(doc):
 		for row in doc.get("store_priorities") or []
 	]
 	return frappe.as_json(data)
+
+
+def current_master_qr():
+	"""Return today's master QR, and replace it when the date changes."""
+	if not frappe.db.exists("DocType", "Store Settings"):
+		return ""
+	today = frappe.utils.nowdate()
+	code = frappe.db.get_single_value("Store Settings", "master_qr_code") or ""
+	dated = str(frappe.db.get_single_value("Store Settings", "master_qr_date") or "")
+	if code and dated == today:
+		return code
+	code = "K95-QR-" + today.replace("-", "") + "-" + frappe.generate_hash(length=6).upper()
+	frappe.db.set_single_value("Store Settings", "master_qr_code", code)
+	frappe.db.set_single_value("Store Settings", "master_qr_date", today)
+	return code
+
+
+def renew_master_qr():
+	"""Daily job. The floor reads the new code on the next scan."""
+	current_master_qr()
+
+
+@frappe.whitelist()
+def master_qr_image():
+	from k95_store.stock.qr import qr_data_uri
+
+	code = current_master_qr()
+	return {"code": code, "image": qr_data_uri(code)}
 
 
 def get_rules():

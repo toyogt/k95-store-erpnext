@@ -37,13 +37,17 @@ frappe.ui.form.on("Production Issue Request", {
 			});
 			frm.fields_dict.picks.grid.update_docfield_property("lot_id", "read_only", lots_frozen ? 1 : 0);
 		}
+		const draft = !frm.doc.workflow_state || frm.doc.workflow_state === "Draft";
+		["finished_item", "bom", "request_by", "request_qty"].forEach((fieldname) => {
+			frm.set_df_property(fieldname, "read_only", draft ? 0 : 1);
+		});
 		const assign_quality = ["Picking", "Packed"].includes(frm.doc.workflow_state);
 		frm.set_df_property("qc_user", "read_only", assign_quality ? 0 : 1);
 		if (frm.fields_dict.proofs) {
 			const proving = frm.doc.workflow_state === "Quality Review";
 			frm.fields_dict.proofs.grid.update_docfield_property("image", "read_only", proving ? 0 : 1);
 			if (proving && !frm.fields_dict.proofs.grid.k95_upload_bound) {
-				frm.fields_dict.proofs.grid.add_custom_button(__("Upload Photo"), () => upload_quality_photo(frm));
+				frm.fields_dict.proofs.grid.add_custom_button(__("Upload Photos"), () => upload_quality_photo(frm));
 				frm.fields_dict.proofs.grid.k95_upload_bound = true;
 			}
 		}
@@ -51,9 +55,9 @@ frappe.ui.form.on("Production Issue Request", {
 			Draft: "Choose the finished item, the product BOM, and the quantity, then Submit.",
 			Submitted: "The store can Accept this request or Send Back.",
 			Accepted: "Start Picking to suggest lots. Lots are reserved only after Confirm Packing.",
-			Picking: "Confirm the location, item, and lot on each line, then Confirm Packing.",
-			Packed: "Scan the item and the lot on each line, assign a quality person, then Send for Quality Check.",
-			"Quality Review": "Add a photo, save, then Approve or Send Back.",
+			Picking: "Scan the lot, then the location shown for that lot. Any line can be scanned.",
+			Packed: "The recipe is verified. Send for Quality Check.",
+			"Quality Review": "Add photos, save, then Approve or Send Back.",
 			Approved: "Issue posts the reserved quantity.",
 			"Partially Issued": "Issue Again for the quantity still open, or Return or Close.",
 			Issued: "The material has been issued. Return asks the Store Manager. Close needs the Store Manager.",
@@ -105,76 +109,60 @@ function scan_place(row) {
 	return ((row && (row.location_code || row.location)) || "").trim();
 }
 
-function confirm_ok(row, kind) {
-	if (kind === "location") {
-		return scan_matches({ row, kind: "location", expected: scan_place(row) }, row.confirm_location);
-	}
-	if (kind === "item") {
-		return scan_matches({ row, kind: "item", expected: row.item_code }, row.confirm_item);
-	}
-	return scan_matches({ row, kind: "lot", expected: row.lot_id }, row.confirm_lot);
+function lot_matches(row, token) {
+	return scan_token(token).toLowerCase() === (row.lot_id || "").trim().toLowerCase();
 }
 
-function next_pick_scan(frm) {
-	const row = (frm.doc.picks || []).find((pick) => !cint(pick.verified));
-	if (!row) {
-		return null;
-	}
-	if (!confirm_ok(row, "location")) {
-		return { row, kind: "location", expected: scan_place(row) };
-	}
-	if (!confirm_ok(row, "item")) {
-		return { row, kind: "item", expected: (row.item_code || "").trim() };
-	}
-	if (!confirm_ok(row, "lot")) {
-		return { row, kind: "lot", expected: (row.lot_id || "").trim() };
-	}
-	return { row, kind: "save", expected: "" };
-}
-
-function scan_prompt(next) {
-	if (!next) {
-		return __("Every pick line is confirmed. Confirm Packing.");
-	}
-	const item = next.row.item_name || next.row.item_code;
-	if (next.kind === "location") {
-		return __("Scan location {0} for {1}, lot {2}.", [next.expected, item, next.row.lot_id]);
-	}
-	if (next.kind === "item") {
-		return __("Location matched. Scan item {0}.", [next.expected]);
-	}
-	if (next.kind === "lot") {
-		return __("Item matched. Scan lot {0}.", [next.expected]);
-	}
-	return __("Save this line, then scan the next location.");
-}
-
-function scan_matches(next, token) {
+function location_matches(row, token) {
 	const got = scan_token(token).toLowerCase();
-	if (!got || !next) {
-		return false;
+	return [row.location_code, row.location]
+		.map((value) => (value || "").trim().toLowerCase())
+		.filter(Boolean)
+		.includes(got);
+}
+
+function unverified_picks(frm) {
+	return (frm.doc.picks || []).filter((pick) => !cint(pick.verified));
+}
+
+function scan_prompt(frm) {
+	if (frm.k95_pending_pick) {
+		const row = frm.k95_pending_pick;
+		return __("Lot matched. Scan location {0}.", [scan_place(row)]);
 	}
-	if (next.kind === "location") {
-		return [next.row.location_code, next.row.location]
-			.map((value) => (value || "").trim().toLowerCase())
-			.filter(Boolean)
-			.includes(got);
+	if (!unverified_picks(frm).length) {
+		return __("Recipe verified. Every lot and location is confirmed.");
 	}
-	return got === (next.expected || "").trim().toLowerCase();
+	return __("Scan a lot. Any line can be scanned.");
 }
 
 function show_scan_guide(frm) {
-	const next = next_pick_scan(frm);
-	const colour = next ? "orange" : "green";
+	const done = !frm.k95_pending_pick && !unverified_picks(frm).length;
 	frm.dashboard.clear_headline();
-	frm.dashboard.set_headline_alert(scan_prompt(next), colour);
+	frm.dashboard.set_headline_alert(scan_prompt(frm), done ? "green" : "orange");
+}
+
+function mark_pick(frm, row, lot_token, location_token) {
+	return frappe.model.set_value(row.doctype, row.name, "confirm_lot", lot_token).then(() => {
+		return frappe.model.set_value(row.doctype, row.name, "confirm_location", location_token);
+	});
 }
 
 function scan_pick(frm) {
 	if (!frappe.ui.Scanner) {
-		frappe.msgprint(__("The scanner is not available. Type the location, item, and lot."));
+		frappe.msgprint(__("The scanner is not available. Type the lot, then the location."));
 		return;
 	}
+	frappe.call({
+		method: "k95_store.store.doctype.production_issue_request.production_issue_request.current_master_qr",
+		callback(r) {
+			frm.k95_master_qr = ((r && r.message) || "").trim();
+			open_pick_scanner(frm);
+		},
+	});
+}
+
+function open_pick_scanner(frm) {
 	const scanner = new frappe.ui.Scanner({
 		dialog: true,
 		multiple: true,
@@ -183,69 +171,68 @@ function scan_pick(frm) {
 			if (!token) {
 				return;
 			}
-			const next = next_pick_scan(frm);
-			if (!next) {
-				frappe.show_alert({ message: __("Every pick line is already confirmed."), indicator: "green" });
-				if (scanner.dialog) {
-					scanner.dialog.set_title(__("Every pick line is confirmed."));
-				}
-				return;
-			}
-			if (next.kind === "save") {
-				frm.save();
-				return;
-			}
-			if (!scan_matches(next, token)) {
-				frappe.show_alert({
-					message: __("Scan not accepted. {0}", [scan_prompt(next)]),
-					indicator: "red",
-				});
-				if (scanner.dialog) {
-					scanner.dialog.set_title(scan_prompt(next));
-				}
-				return;
-			}
-			const fieldname =
-				next.kind === "location" ? "confirm_location" : next.kind === "item" ? "confirm_item" : "confirm_lot";
-			frappe.model.set_value(next.row.doctype, next.row.name, fieldname, token).then(() => {
-				frm.dirty();
-				const filled =
-					(next.row.confirm_location || "").trim() &&
-					(next.row.confirm_item || "").trim() &&
-					(next.row.confirm_lot || "").trim();
-				if (!filled) {
-					const following = next_pick_scan(frm);
-					frappe.show_alert({
-						message: __("Scan successful. {0}", [scan_prompt(following)]),
-						indicator: "green",
+			const master = frm.k95_master_qr && token.toLowerCase() === frm.k95_master_qr.toLowerCase();
+			const pending = frm.k95_pending_pick;
+			const finish = (row, lot_token, location_token) => {
+				mark_pick(frm, row, lot_token, location_token).then(() => {
+					frm.k95_pending_pick = null;
+					frm.dirty();
+					frm.save().then(() => {
+						const message = unverified_picks(frm).length
+							? __("Line verified. Scan the next lot.")
+							: __("Recipe verified. Every lot and location is confirmed.");
+						frappe.show_alert({ message, indicator: "green" });
+						show_scan_guide(frm);
+						if (scanner.dialog) {
+							scanner.dialog.set_title(scan_prompt(frm));
+						}
 					});
-					show_scan_guide(frm);
+				});
+			};
+			if (master) {
+				const row = pending || unverified_picks(frm)[0];
+				if (!row) {
+					frappe.show_alert({ message: __("Recipe verified. Every lot and location is confirmed."), indicator: "green" });
+					return;
+				}
+				finish(row, token, token);
+				return;
+			}
+			if (pending) {
+				if (!location_matches(pending, token)) {
+					frappe.show_alert({
+						message: __("Scan not accepted. {0}", [scan_prompt(frm)]),
+						indicator: "red",
+					});
 					if (scanner.dialog) {
-						scanner.dialog.set_title(scan_prompt(following));
+						scanner.dialog.set_title(scan_prompt(frm));
 					}
 					return;
 				}
-				frm.save().then(() => {
-					const following = next_pick_scan(frm);
-					frappe.show_alert({
-						message: following
-							? __("Line verified. {0}", [scan_prompt(following)])
-							: __("Scan successful. Every pick line is confirmed."),
-						indicator: "green",
-					});
-					show_scan_guide(frm);
-					if (scanner.dialog) {
-						scanner.dialog.set_title(
-							following ? scan_prompt(following) : __("Every pick line is confirmed.")
-						);
-					}
+				finish(pending, pending.lot_id, token);
+				return;
+			}
+			const row = unverified_picks(frm).find((pick) => lot_matches(pick, token));
+			if (!row) {
+				frappe.show_alert({
+					message: __("Scan not accepted. Scan a lot from this request."),
+					indicator: "red",
 				});
+				return;
+			}
+			frm.k95_pending_pick = row;
+			frappe.show_alert({
+				message: __("Lot matched. Scan location {0}.", [scan_place(row)]),
+				indicator: "green",
 			});
+			show_scan_guide(frm);
+			if (scanner.dialog) {
+				scanner.dialog.set_title(scan_prompt(frm));
+			}
 		},
 	});
-	const start = next_pick_scan(frm);
 	if (scanner.dialog) {
-		scanner.dialog.set_title(scan_prompt(start));
+		scanner.dialog.set_title(scan_prompt(frm));
 	}
 }
 
@@ -253,17 +240,20 @@ function upload_quality_photo(frm) {
 	const input = document.createElement("input");
 	input.type = "file";
 	input.accept = "image/*";
+	input.multiple = true;
 	input.onchange = async () => {
-		const file = (input.files || [])[0];
-		if (!file) {
+		const files = Array.from(input.files || []);
+		if (!files.length) {
 			return;
 		}
-		frappe.dom.freeze(__("Compressing the photo"));
+		frappe.dom.freeze(__("Compressing the photos"));
 		try {
-			const prepared = await compress_quality_photo(file);
-			const file_url = await upload_private_file(prepared, frm);
-			const row = frm.add_child("proofs");
-			row.image = file_url;
+			for (const file of files) {
+				const prepared = await compress_quality_photo(file);
+				const file_url = await upload_private_file(prepared, frm);
+				const row = frm.add_child("proofs");
+				row.image = file_url;
+			}
 			frm.refresh_field("proofs");
 			frm.dirty();
 		} catch (error) {

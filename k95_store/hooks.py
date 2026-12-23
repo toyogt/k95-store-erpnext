@@ -25,9 +25,16 @@ after_install = "k95_store.setup.after_install"
 before_migrate = "k95_store.setup.before_migrate"
 after_migrate = "k95_store.setup.after_migrate"
 
+scheduler_events = {
+	"daily": [
+		"k95_store.store.doctype.store_settings.store_settings.renew_master_qr",
+	],
+}
+
 override_doctype_class = {
 	"Quality Inspection": "k95_store.inbound.qc.K95QualityInspection",
 	"Purchase Receipt": "k95_store.inbound.grn.K95PurchaseReceipt",
+	"Workflow": "k95_store.store.workflow.K95Workflow",
 }
 
 doc_events = {
@@ -61,6 +68,9 @@ doc_events = {
 	},
 	"Item": {
 		"validate": "k95_store.masters.item.validate_item",
+	},
+	"Workflow": {
+		"before_validate": "k95_store.store.workflow.ensure_workflow_names",
 	},
 	"Warehouse": {
 		"validate": "k95_store.stock.locations.validate_warehouse",

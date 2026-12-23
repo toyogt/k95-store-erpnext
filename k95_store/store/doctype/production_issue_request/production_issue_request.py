@@ -17,6 +17,21 @@ def _scan_token(value):
 	return text.lower()
 
 
+def _master_qr_code():
+	"""Today's master QR. Scanning it confirms the lot and the location."""
+	try:
+		from k95_store.store.doctype.store_settings.store_settings import current_master_qr
+
+		return (current_master_qr() or "").strip().lower()
+	except Exception:
+		return ""
+
+
+def _is_master_scan(value):
+	code = _master_qr_code()
+	return bool(code) and _scan_token(value) == code
+
+
 def _scan_bypass():
 	"""Which scans Store Settings lets the floor skip."""
 	try:
@@ -451,8 +466,6 @@ class ProductionIssueRequest(Document):
 			self.status = "picking_done"
 		elif state == "Quality Review":
 			self._require_verified()
-			if not self.qc_user:
-				frappe.throw(_("Assign a quality person before sending the pick."))
 			self.quality_status = "Pending"
 			self.status = "picking_done"
 		elif state == "Approved":
@@ -467,6 +480,7 @@ class ProductionIssueRequest(Document):
 					_("Partial issue is off in Store Settings. Pack the full quantity, or turn Allow Partial Issue on.")
 				)
 			self._require_partial_remarks()
+			self._require_manager_for_partial()
 			self._post_issue()
 			self.status = "partially_issued" if state == "Partially Issued" else "issued"
 		elif state == "Closed":
@@ -745,22 +759,25 @@ class ProductionIssueRequest(Document):
 		skip = bool(getattr(frappe.flags, "k95_skip_pick_scans", False))
 		bypass = _scan_bypass()
 		for row in self.picks:
-			if skip or bypass["location"]:
+			master = _is_master_scan(row.confirm_lot) or _is_master_scan(row.confirm_location)
+			if skip or bypass["location"] or master:
 				row.confirm_location = row.confirm_location or row.location_code or row.location
-			if skip or bypass["item"]:
-				row.confirm_item = row.confirm_item or row.item_code
-			if skip or bypass["lot"]:
+			if skip or bypass["lot"] or master:
 				row.confirm_lot = row.confirm_lot or row.lot_id
-			item_ok = skip or bypass["item"] or _scan_token(row.confirm_item) == (row.item_code or "").strip().lower()
-			lot_ok = skip or bypass["lot"] or _scan_token(row.confirm_lot) == (row.lot_id or "").strip().lower()
+			lot_ok = (
+				skip
+				or bypass["lot"]
+				or master
+				or _scan_token(row.confirm_lot) == (row.lot_id or "").strip().lower()
+			)
 			place = _scan_token(row.confirm_location)
 			expected = {
 				(row.location_code or "").strip().lower(),
 				(row.location or "").strip().lower(),
 			}
 			expected.discard("")
-			place_ok = skip or bypass["location"] or (place and place in expected)
-			row.verified = 1 if item_ok and lot_ok and place_ok else 0
+			place_ok = skip or bypass["location"] or master or (place and place in expected)
+			row.verified = 1 if lot_ok and place_ok else 0
 
 	def _require_verified(self):
 		if getattr(frappe.flags, "k95_skip_pick_scans", False):
@@ -776,18 +793,19 @@ class ProductionIssueRequest(Document):
 			frappe.throw(_("Start picking so the lots and places are chosen before they are confirmed."))
 		if missing:
 			frappe.throw(
-				_("Scan the item and the lot for {0} before this pick can go to quality. Save those scans, then continue.").format(
+				_("Scan the lot and the location for {0} before this pick can go to quality. Save those scans, then continue.").format(
 					", ".join(missing)
 				)
 			)
 
 	def _require_assigned_quality(self):
 		user = frappe.session.user
+		roles = set(frappe.get_roles(user))
 		if user in ("Administrator", self.qc_user):
 			return
-		if "System Manager" in frappe.get_roles(user):
+		if roles.intersection({"System Manager", "Recipe Quality Approver", "Quality Officer"}):
 			return
-		frappe.throw(_("Only the assigned quality person can approve this request."))
+		frappe.throw(_("Only a Recipe Quality Approver can approve this request."))
 
 	def _compress_proofs(self):
 		for row in self.proofs or []:
@@ -878,18 +896,27 @@ class ProductionIssueRequest(Document):
 				)
 		_notify_leftovers(issue)
 
-	def _require_partial_remarks(self):
-		missing = []
+	def _short_lines(self):
+		short = []
 		for row in self.material_lines():
 			if flt(row.issued_quantity) + 0.0001 >= flt(row.requested_quantity):
 				continue
 			held = flt(row.issued_quantity) + _active_reserved(self.name, row.name)
-			if held + 0.0001 < flt(row.requested_quantity) and not (row.partial_remark or "").strip():
-				missing.append(row.item_code)
-		if missing:
-			frappe.throw(
-				_("Write a remark on each short line before issuing: {0}").format(", ".join(missing))
-			)
+			if held + 0.0001 < flt(row.requested_quantity):
+				short.append(row.item_code)
+		return short
+
+	def _require_partial_remarks(self):
+		if self._short_lines() and not (self.remarks or "").strip():
+			frappe.throw(_("Write one remark for the short lines before issuing."))
+
+	def _require_manager_for_partial(self):
+		if not self._short_lines():
+			return
+		roles = set(frappe.get_roles())
+		if frappe.session.user == "Administrator" or roles.intersection({"Store Manager", "System Manager"}):
+			return
+		frappe.throw(_("Only the Store Manager can issue a short request."))
 
 	def _refresh_line_status(self):
 		requested = 0
@@ -1093,6 +1120,13 @@ def next_production_serial_preview():
 
 
 @frappe.whitelist()
+def current_master_qr():
+	from k95_store.store.doctype.store_settings.store_settings import current_master_qr as master_qr
+
+	return master_qr()
+
+
+@frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def quality_user_query(doctype, txt, searchfield, start, page_len, filters):
 	return frappe.db.sql(
@@ -1100,7 +1134,7 @@ def quality_user_query(doctype, txt, searchfield, start, page_len, filters):
 		select user.name, user.full_name
 		from `tabUser` user
 		inner join `tabHas Role` role on role.parent = user.name and role.parenttype = 'User'
-		where role.role = 'Quality Officer'
+		where role.role in ('Quality Officer', 'Recipe Quality Approver')
 			and user.enabled = 1
 			and user.name not in ('Guest', 'Administrator')
 			and (user.name like %(txt)s or user.full_name like %(txt)s)

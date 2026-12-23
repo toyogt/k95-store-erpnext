@@ -777,5 +777,19 @@ Pushed to https://github.com/toyogt/k95-store-erpnext on main. Commit `7b25437`,
 
 Deployed that commit to https://dev-erpnext.k95foods.com. The dev database was backed up first as `20261223_160433-dev-erpnext_k95foods_com-database.sql.gz`. The server moved from `e20c84e` to `7b25437`. Dev migrate, build, cache clear, and the bench restart finished. The login page responds. Production Issue Request Item on dev has Lot and Location on the line, and Supplier, MFG, Expiry, Scan, and Method are available from the grid gear. Allow Partial Issue is on Store Settings. Production was not migrated. The bench restart is shared, so production web processes restarted with it.
 
+---
+
+## 23 Dec 2026 — Production Issue Request form, scan, and approval
+
+A new Production Issue Request shows the finished item, the product BOM, and the batch size. Status, materials, and blank fields appear after save, and only when they have a value. Batch size can be edited only in Draft.
+
+Allow Partial Issue stays off unless Store Settings turns it on. While it is off, a short line cannot move the request forward. While it is on, one remark covers the short lines, and only the Store Manager can issue that request.
+
+Picking scans the lot first, then the location shown for that lot. Any line can be scanned. The item scan is no longer required. After every line is confirmed, the recipe is verified. Store Settings has a master QR that confirms one line's lot and location. The code changes every day. Today's local code date is 2026-12-23.
+
+Recipe Quality Approver can approve a Production Issue Request. Upload Photos takes several quality pictures at once. A renamed workflow action, such as Accept to Accept Request, is kept and the flow still follows the next status. On a local picking request, a matching lot and location verified the line, and today's master QR verified it as well. The request was not saved. Production was not touched.
+
+Saving that rename first failed with Could not find Action: Accept Request, because the new action name was not in Workflow Action Master. This Frappe checks those links before the workflow validate step, so the save now creates a missing action name and a missing state name before that check. The local Accept action was left as Accept. Production was not touched.
+
 
 

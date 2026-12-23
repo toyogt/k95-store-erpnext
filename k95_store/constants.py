@@ -12,6 +12,7 @@ ROLES = [
 	"Production Requester",
 	"Labelling Requester",
 	"Quality Officer",
+	"Recipe Quality Approver",
 	"Factory Head",
 ]
 

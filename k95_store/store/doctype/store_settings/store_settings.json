@@ -32,6 +32,8 @@
   "bypass_location_scan",
   "bypass_item_scan",
   "bypass_lot_scan",
+  "master_qr_code",
+  "master_qr_date",
   "label_section",
   "qr_label_width_mm",
   "qr_label_height_mm",
@@ -215,6 +217,19 @@
    "label": "Bypass Lot Scan",
    "default": "0",
    "depends_on": "store_qr_scan_bypass"
+  },
+  {
+   "fieldname": "master_qr_code",
+   "fieldtype": "Data",
+   "label": "Master QR",
+   "read_only": 1,
+   "description": "Scan this to confirm the lot and the location of one line. It changes every day."
+  },
+  {
+   "fieldname": "master_qr_date",
+   "fieldtype": "Date",
+   "label": "Master QR Date",
+   "read_only": 1
   },
   {
    "fieldname": "label_section",

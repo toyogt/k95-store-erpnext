@@ -22,6 +22,7 @@ One setup record for the site. GRN, putaway, issue, and returns read it. If comp
 | Lot Prefix / Opening Lot Prefix | Defaults LOT and LOT-OPEN. |
 | Store QR Scan Bypass | Off by default. On, the floor may skip the scans ticked below. If none are ticked, location, item, and lot can all be skipped. The floor follows this only after Activate. |
 | Bypass Location Scan / Bypass Item Scan / Bypass Lot Scan | Shown when Store QR Scan Bypass is on. Each tick skips that scan. |
+| Master QR | Changes every day. Scanning it confirms the lot and the location of one pick line. Print Master QR prints today's code. |
 | QR label size and Location Code Pattern | Putaway label size, and the bin pattern warehouse-floor-section-rack-slab-place. |
 
 Status is the Workflow. Draft is an edit. Active is the copy packing, putaway, serials, and lot names follow. Revise returns to Draft and the floor keeps the last activated copy until Activate.
